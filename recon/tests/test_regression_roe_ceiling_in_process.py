@@ -91,7 +91,8 @@ class TestSecurityCheckRequestsArePaced:
             sc._hh_request("PURGE", LOGIN, timeout=1)
             sc._hh_get(LOGIN, timeout=1)
 
-        assert stamps == [("get", 100.0), ("post", 100.5), ("request", 101.0), ("get", 101.5)]
+        assert [name for name, _ in stamps] == ["get", "post", "request", "get"]
+        assert [at for _, at in stamps] == pytest.approx([100.0, 100.5, 101.1, 101.6])
 
     def test_a_request_that_fails_still_used_its_slot(self, fake_time):
         request_pacer.configure(CEILING_2)

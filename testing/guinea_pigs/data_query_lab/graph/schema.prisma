@@ -1,0 +1,34 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Org {
+  id    Int    @id @default(autoincrement())
+  name  String
+  users User[]
+}
+
+model User {
+  id           Int       @id @default(autoincrement())
+  name         String
+  email        String
+  passwordHash String
+  resetToken   String?
+  org          Org       @relation(fields: [orgId], references: [id])
+  orgId        Int
+  listings     Listing[]
+}
+
+model Listing {
+  id      Int    @id @default(autoincrement())
+  title   String
+  city    String
+  price   Int
+  owner   User   @relation(fields: [ownerId], references: [id])
+  ownerId Int
+}

@@ -254,7 +254,7 @@ sequenceDiagram
     Recon->>GraphBG: Background: http probe graph update
 
     Note over Recon,KR: GROUP 5 — Resource Enum (parallel + sequential)
-    par Katana ∥ Hakrawler ∥ GAU ∥ ParamSpider (one at a time under an RoE ceiling)
+    par Katana ∥ Hakrawler ∥ GAU ∥ ParamSpider (one at a time under an RoE ceiling, without Hakrawler)
         Recon->>Docker: docker run katana
         Docker->>Katana: Crawl live URLs
         Katana-->>Recon: endpoints
@@ -340,10 +340,10 @@ flowchart LR
     end
 
     subgraph G5["GROUP 5 — parallel + sequential"]
-        RE[Resource Enum<br/>Katana ∥ Hakrawler ∥ GAU ∥ ParamSpider<br/>crawlers one at a time under an RoE ceiling<br/>then Kiterunner → jsluice → FFuf → ZAP Ajax Spider → Arjun → OpenAPI]
+        RE[Resource Enum<br/>Katana ∥ Hakrawler ∥ GAU ∥ ParamSpider<br/>crawlers one at a time under an RoE ceiling, without Hakrawler<br/>then Kiterunner → jsluice → FFuf → ZAP Ajax Spider → Arjun → OpenAPI]
     end
 
-    subgraph G6["GROUP 6 Phase A — parallel (up to 7-way fan-out, enabled tools only; one at a time under an RoE ceiling)"]
+    subgraph G6["GROUP 6 Phase A — parallel (up to 8-way fan-out, enabled tools only; one at a time under an RoE ceiling)"]
         VS[Vuln Scan — Nuclei]
         GQL[GraphQL Security<br/>Introspection + graphql-cop]
         TKO[Subdomain Takeover<br/>Subjack + Nuclei + BadDNS]
@@ -351,6 +351,7 @@ flowchart LR
         WCP[Web Cache Poisoning<br/>WCVS + native confirmer]
         ORIG[Origin Discovery]
         REXP[Route Exposure]
+        IPS[Injection Point Scan]
     end
 
     subgraph G6B["GROUP 6 Phase B — sequential"]
@@ -453,7 +454,7 @@ flowchart TB
         direction TB
         Out3 --> ResEnum[Resource Enumeration]
 
-        subgraph EnumTools["Crawler pool (one at a time under an RoE ceiling)"]
+        subgraph EnumTools["Crawler pool (one at a time under an RoE ceiling, without Hakrawler)"]
             Katana[Katana<br/>Active Crawling<br/>Current endpoints]
             Hakrawler[Hakrawler<br/>DOM-aware crawl<br/>Links & forms]
             GAU[GAU<br/>Passive Archives<br/>Historical URLs]
@@ -504,11 +505,11 @@ flowchart TB
         FwSink --> Out4b
     end
 
-    subgraph Phase5["GROUP 6 Phase A — Fan-Out: Nuclei ∥ GraphQL ∥ Takeover ∥ VHost/SNI ∥ Cache ∥ Origin ∥ Route Exposure (parallel)"]
+    subgraph Phase5["GROUP 6 Phase A — Fan-Out: Nuclei ∥ GraphQL ∥ Takeover ∥ VHost/SNI ∥ Cache ∥ Origin ∥ Route Exposure ∥ Injection Points (parallel)"]
         direction TB
         Out4b --> FanOut6
 
-        subgraph FanOut6["ThreadPoolExecutor — up to 7 parallel tasks, one worker under an RoE ceiling (one shared deep-copy snapshot; _isolated wrappers copy again)"]
+        subgraph FanOut6["ThreadPoolExecutor — up to 8 parallel tasks, one worker under an RoE ceiling (one shared deep-copy snapshot; _isolated wrappers copy again)"]
             direction LR
             Nuclei[Nuclei Scanner]
             GraphQL[GraphQL Security Scanner]
@@ -517,6 +518,7 @@ flowchart TB
             CachePoison[Web Cache Poisoning]
             OriginDisc[Origin Discovery]
             RouteExp[Route Exposure]
+            InjectionPts[Injection Point Scan]
         end
 
         subgraph NucleiFeatures["Nuclei Scan Types"]
@@ -655,16 +657,16 @@ The recon pipeline uses a **fan-out / fan-in** pattern with Python's `concurrent
 | *Puredns* | Wildcard filtering (validates against public resolvers) | Sequential | After discovery fan-in, before DNS |
 | *DNS* | DNS resolution for all subdomains | `DNS_MAX_WORKERS` parallel workers (default 80) | After puredns filtering |
 | **GROUP 2b** | Uncover Target Expansion (13 search engines) | Sequential | Needs domain from GROUP 1; runs before GROUP 3 |
-| **GROUP 3** | Shodan Enrichment + Port Scan (Naabu, Masscan) | Up to 3 parallel tasks, each enabled tool only | Needs IPs from GROUP 1 + GROUP 2b; then Nmap (3.5; `NMAP_PARALLELISM` IPs at a time, one under an RoE ceiling) and tlsx (3.6) run in sequence |
+| **GROUP 3** | Shodan Enrichment + Port Scan (Naabu, Masscan) | Up to 3 parallel tasks, each enabled tool only; one at a time under an RoE ceiling | Needs IPs from GROUP 1 + GROUP 2b; then Nmap (3.5; `NMAP_PARALLELISM` IPs at a time, one under an RoE ceiling) and tlsx (3.6) run in sequence |
 | **GROUP 3b** | OSINT Enrichment (Censys + FOFA + OTX + Netlas + VirusTotal + ZoomEye + CriminalIP) | Up to 7 tasks on 5 workers, each enabled tool only | Needs IPs/domains from GROUP 1; runs after GROUPs 3, 3.5 and 3.6 |
 | **GROUP 4** | HTTP Probe (httpx) | Sequential (internally parallel) | Needs ports from GROUP 3 |
 | *Late names* | uncover, tlsx, certificate-SAN and JS Recon names get their DNS; after the port scan, the ports their addresses showed (or a port scan of an unscanned address); after httpx, a probe of their own (`recon/helpers/late_names.py`). Under RoE IP or CIDR entries a name is admitted on its resolved addresses and judged again on the DNS answer the step stores | Sequential | At each merge point (2b, 3.6, after GROUP 4, 5b) |
 | *Takeover verdict* | Which deleted-service pages urlscan recorded still describe their host, from this scan's DNS and live pages (`main_recon_modules/urlscan_takeover.py`) | Sequential; DNS only, through the `dns:takeover-verdict` breaker | After GROUP 4, outside the httpx step; before Phase A, whose Subdomain Takeover reads `urlscan.takeover_hosts` |
 | *IP attribution* | Tags every IP `shared_edge` / `dedicated` / `unknown` (`main_recon_modules/ip_attribution.py`), then writes the Shodan CVEs and the Netlas data GROUP 3/3b held back | Sequential; the TLS handshakes without SNI in a small pool, paced at the RoE ceiling | After GROUP 4 and the certificate SAN feedback; before GROUP 5 and 6. Runs if `IP_ATTRIBUTION_ENABLED` |
-| **GROUP 5** | Resource Enum (Katana + Hakrawler + GAU + ParamSpider, then Kiterunner, jsluice, FFuf, ZAP Ajax Spider, Arjun and OpenAPI) | The four crawlers in one pool (one at a time under an RoE ceiling), then the other tools one after another (`run_resource_enum`) | Needs live URLs from GROUP 4 |
+| **GROUP 5** | Resource Enum (Katana + Hakrawler + GAU + ParamSpider, then Kiterunner, jsluice, FFuf, ZAP Ajax Spider, Arjun and OpenAPI) | The four crawlers in one pool (one at a time under an RoE ceiling, without Hakrawler), then the other tools one after another (`run_resource_enum`) | Needs live URLs from GROUP 4 |
 | **GROUP 5b** | JS Recon Scanner (250+ regex patterns, key validation, source maps, dependency confusion, endpoint extraction, DOM sinks; optionally TruffleHog in a hardened sidecar, its keys merged one per key) | 5 analyzers parallel per file (TruffleHog in its own worker, on its own running-time budget) | Needs JS files from GROUP 5; runs if `JS_RECON_ENABLED` |
 | **GROUP 5.5** | Supply-Chain Recon (black-box package harvest + offline OSV verdict, retire.js over served JS, optional GuardDog; then incident enrichment, malicious-host correlation and typosquat detection) | Sequential; dispatches the DIRTY analyzer | Needs JS files from GROUP 5b; runs if `SUPPLY_CHAIN_RECON_ENABLED` |
-| **GROUP 6 Phase A** | Vuln Scan (Nuclei) ∥ GraphQL Security Testing ∥ Subdomain Takeover ∥ VHost & SNI Enumeration ∥ Web Cache Poisoning ∥ Origin Discovery ∥ Route Exposure | Up to 7 parallel tasks (ThreadPoolExecutor, `_isolated` wrappers), each only when enabled; under an RoE rate ceiling one at a time, in the same order (`_run_phase_a_fan_out`) | Needs endpoints from GROUP 5/5b |
+| **GROUP 6 Phase A** | Vuln Scan (Nuclei) ∥ GraphQL Security Testing ∥ Subdomain Takeover ∥ VHost & SNI Enumeration ∥ Web Cache Poisoning ∥ Origin Discovery ∥ Route Exposure ∥ Injection Point Scan | Up to 8 parallel tasks (ThreadPoolExecutor, `_isolated` wrappers), each only when enabled; under an RoE rate ceiling one at a time, in the same order (`_run_phase_a_fan_out`) | Needs endpoints from GROUP 5/5b |
 | **GROUP 6 Phase B** | MITRE Enrichment (CWE + CAPEC) | Sequential | Needs CVEs from Phase A (Nuclei) |
 | *Core plugins* | The stages of installed Core plugins, `osint` or `active_scan` (`recon/core_plugin_stages.py`). None without one | `osint` in a pool of their own right after GROUP 3b, `active_scan` in the pool of GROUP 6 Phase A | A stage whose plugin is locked is left out, and what it found before stays |
 
@@ -2044,6 +2046,51 @@ failure is noted degraded so the prune keeps last run's findings. Logs are count
 
 ---
 
+### Module 5f: `injection_point_scan`
+
+Reads every input field recon collected, labels what it is probably used for, and writes
+`Vulnerability {source:'injection_point_scan'}` nodes. Runs in GROUP 6 Phase A. Toggle:
+`INJECTION_POINT_SCAN_ENABLED` (default `false`), which alone sends nothing;
+`..._PROBE_URL_FIELDS` adds GET tests, `..._PROBE_BODY_FIELDS` adds POST tests. Code:
+`recon/injection_points/`.
+
+| Stage | What it does |
+| --- | --- |
+| Collect (`collect.py`) | One `Target` per (base URL, path, method) from resource_enum's endpoints and forms (hidden fields and defaults included, their values never stored), OpenAPI operations with their body formats, http_probe and JS Recon's calls. The forms come from the pages `fetch_forms_from_urls` opens: at most 100 per site, the sites taking turns, 1000 in all. An address only a web archive or only a specification knows is marked |
+| Label (`classify.py`) | `injection_hints` per field. An SSRF lead needs two different reasons out of name, observed URL value, declared URI and route |
+| Safety (`safety.py`) | `skip_reason` decides once per target, before any request: state-changing paths, action fields and buttons, one-time links, login, payment, upload, anti-forgery and AI pages, methods other than GET and POST, declared-only routes with a write method, unknown body formats. In a partial run the button and the values of a form are read from its page first, since the graph never holds them. When its page no longer shows it whole, a form an earlier run has read gets values by type, and one no run has read stays `form_unread`. Values that could match more rows than the normal one go only to GET, or to a page that reads |
+| Test (`core/`) | The engine: a baseline, then pairs of values that differ in one thing (one quote against two, true against false, an operator against its opposite, arithmetic a template would work out), repeated before anything counts. It knows no graph, no settings and no Jev. `core/messages.json` holds the known error messages (sources in `THIRD-PARTY-LICENSES.md`) |
+| Send (`client.py`) | One process-wide clock (`..._MAX_RPS`, under the RoE ceiling), sessions without a cookie jar, no redirect followed, answers capped, the host breaker, a 429 that holds every worker back, the stop flag, capture routing. Every POST is counted per page |
+| SOAP (`soap.py`) | One GET for `?wsdl` per candidate page, at most 20 per host; the operation names go on the Endpoint |
+| Jev (act) | With `AI_IN_PIPELINE` and each flag: `injection_field_rank` before the budget cut, `injection_error_read` after the tests, `injection_ssrf_rank` after the labels (`recon/helpers/ai_planner/injection_*.py`). They set an order or a note, never a result |
+
+Output: `combined_result["injection_point_scan"]` and, through
+`update_graph_from_injection_point_scan`, the findings, `Parameter.injection_*`,
+`Endpoint.body_format`, `form_changes_state`, `soap_operations` and `injection_posts_*`.
+Leads carry `needs_agent_confirmation` at severity info; `open_redirect` and
+`verbose_error` are finished findings of severity low. A full run takes an unproven lead
+back when its field is quiet now, and keeps it when the field could not be checked; a
+partial run takes nothing back. Hidden form fields become `Parameter` nodes
+(`form_hidden: true`), so the parameter totals of Insights, the report and the MCP
+analytics rise when the module is on. Partial entry:
+`recon/partial_recon_modules/injection_point_scanning.py`. Lab:
+`testing/guinea_pigs/injection_point_lab/`.
+
+**Known gaps.** Not looked for, or not reachable:
+
+- bugs that show only as a delay or a callback, and a value stored now and run on another page;
+- cookies and headers, nested JSON, GraphQL, multipart bodies;
+- forms with an anti-forgery token, body fields whose format is unknown, fields the crawlers did not
+  find, and anything behind a login without an authentication profile. A form only the agent finds is
+  the agent's to test, with its own tools;
+- an archived page that needs a real id: a 404 to the scan's own request counts as gone.
+
+Not recognised: a page that changes data on a GET under a harmless name, and a chat page under a name
+such as `/support/ask`. A flaw Nuclei's DAST mode reports too is two findings until a person presses
+**Same as…** on the Priority Board. Two projects with the same target can test it at the same time.
+
+---
+
 ### Module 6: `github`
 
 ```mermaid
@@ -2349,6 +2396,7 @@ recon/
 ├── cache_scan/               # Web cache poisoning probe
 ├── serialized_scan/          # Serialized-object probe
 ├── route_exposure/           # Route exposure scan (anonymous vs logged-in routes, exposed files)
+├── injection_points/         # Injection point scan (labels and tests of input fields)
 ├── data/                     # Static data (IANA services, popular npm names)
 ├── wordlists/                # vhost wordlist
 ├── tests/                    # pytest suite (runs in the redamon-recon image)

@@ -193,6 +193,7 @@ class TestAFailedWriteKeepsItsFindings:
         ("update_graph_from_cache_scan", {"cache_poisoning", "wcvs"}),
         ("update_graph_from_origin_discovery", {"origin_discovery"}),
         ("update_graph_from_route_exposure", {"route_exposure"}),
+        ("update_graph_from_injection_point_scan", {"injection_point_scan"}),
         ("update_graph_from_nmap", {"nmap_nse"}),
         ("update_graph_from_ai_surface_recon", {"ai_surface_recon"}),
         ("update_graph_from_serialized_scan", {"serialized_scan"}),
@@ -331,7 +332,7 @@ class TestTheWriterTable:
 
     def test_every_queued_writer_is_classified(self, recon_main):
         queued = self._queued_writers()
-        assert "update_graph_from_route_exposure" in queued
+        assert {"update_graph_from_route_exposure", "update_graph_from_injection_point_scan"} <= queued
         unclassified = queued - set(recon_main._WRITER_SOURCES) - self.ASSET_ONLY
         assert not unclassified, f"add these to _WRITER_SOURCES or ASSET_ONLY: {unclassified}"
 

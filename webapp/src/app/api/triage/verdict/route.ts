@@ -16,7 +16,7 @@ import { actionErrorResponse, parseFindingRef } from '@/lib/triage/http'
  *
  * `confirmed` (Real) sets the finding's `real` factor to 100%; `likely_noise`
  * (False positive) moves it to the false-positive section; `duplicate` ("Same
- * as", on a RedAmon agent finding only) says it is the same as the recon
+ * as", on a finding of the RedAmon agent or the Injection Point Scan only) says it is the same as the recon
  * finding `duplicateOf`, which keeps its own rank, so it moves to Resolved and
  * out of the counts; `unreviewed` is a RESET that removes the decision, so the
  * finding is ranked from its rules and review again and is no longer protected

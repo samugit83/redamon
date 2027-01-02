@@ -180,6 +180,23 @@ def _workspace_root_for(project_id: str) -> Path:
     return root
 
 
+def prepare_for_run(project_id: str) -> bool:
+    """The default folders, made before the run's first tool call. False when they could not be.
+
+    A sandbox tool writes to them by path, with no fs_* call before it: `curl -s -c .../notes/jar`
+    into a missing folder fails without a word, and the agent signs in again and again.
+    Never raises: a run without its scratch folders is still a run."""
+    if not project_id:
+        return False
+    try:
+        _validate_project_id(project_id)
+        _workspace_root_for(project_id)
+    except Exception as exc:
+        logger.warning("workspace of %r is not ready, the run goes on without it: %s", project_id, exc)
+        return False
+    return True
+
+
 def _workspace_root() -> Path:
     return _workspace_root_for(_project_id())
 

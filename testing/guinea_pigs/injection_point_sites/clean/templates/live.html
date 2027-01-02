@@ -1,0 +1,5 @@
+{% extends "layout.html" %}
+{% block body %}
+{% if name %}<p>{{ now.strftime("%H:%M:%S") }}: {{ people }} people of ours are in {{ name }}, on floors {{ floors|join(", ") }}.</p>{% else %}<p>We do not clean {{ asked }}.</p>{% endif %}
+<p>{% for slug, n in buildings.items() %}<a href="/live?building={{ slug }}">{{ n }}</a> {% endfor %}</p><small>Ticket {{ ticket }}</small>
+{% endblock %}

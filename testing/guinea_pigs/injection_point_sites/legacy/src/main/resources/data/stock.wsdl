@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<wsdl:definitions name="StockService" targetNamespace="http://brackmoor.test/stock"
+    xmlns:wsdl="http://schemas.xmlsoap.org/wsdl/" xmlns:soap="http://schemas.xmlsoap.org/wsdl/soap/"
+    xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:tns="http://brackmoor.test/stock">
+  <wsdl:types>
+    <xsd:schema targetNamespace="http://brackmoor.test/stock" elementFormDefault="qualified">
+      <xsd:element name="GetStockLevel">
+        <xsd:complexType><xsd:sequence><xsd:element name="part" type="xsd:string"/></xsd:sequence></xsd:complexType>
+      </xsd:element>
+      <xsd:element name="GetStockLevelResponse">
+        <xsd:complexType><xsd:sequence>
+          <xsd:element name="name" type="xsd:string"/><xsd:element name="depot" type="xsd:string"/><xsd:element name="pieces" type="xsd:int"/>
+        </xsd:sequence></xsd:complexType>
+      </xsd:element>
+      <xsd:element name="ListDepots"><xsd:complexType><xsd:sequence/></xsd:complexType></xsd:element>
+      <xsd:element name="ListDepotsResponse">
+        <xsd:complexType><xsd:sequence><xsd:element name="depot" type="xsd:string" maxOccurs="unbounded"/></xsd:sequence></xsd:complexType>
+      </xsd:element>
+    </xsd:schema>
+  </wsdl:types>
+  <wsdl:message name="GetStockLevelRequest"><wsdl:part name="parameters" element="tns:GetStockLevel"/></wsdl:message>
+  <wsdl:message name="GetStockLevelReply"><wsdl:part name="parameters" element="tns:GetStockLevelResponse"/></wsdl:message>
+  <wsdl:message name="ListDepotsRequest"><wsdl:part name="parameters" element="tns:ListDepots"/></wsdl:message>
+  <wsdl:message name="ListDepotsReply"><wsdl:part name="parameters" element="tns:ListDepotsResponse"/></wsdl:message>
+  <wsdl:portType name="StockPort">
+    <wsdl:operation name="GetStockLevel"><wsdl:input message="tns:GetStockLevelRequest"/><wsdl:output message="tns:GetStockLevelReply"/></wsdl:operation>
+    <wsdl:operation name="ListDepots"><wsdl:input message="tns:ListDepotsRequest"/><wsdl:output message="tns:ListDepotsReply"/></wsdl:operation>
+  </wsdl:portType>
+  <wsdl:binding name="StockBinding" type="tns:StockPort">
+    <soap:binding style="document" transport="http://schemas.xmlsoap.org/soap/http"/>
+    <wsdl:operation name="GetStockLevel">
+      <soap:operation soapAction="http://brackmoor.test/stock/GetStockLevel"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input><wsdl:output><soap:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+    <wsdl:operation name="ListDepots">
+      <soap:operation soapAction="http://brackmoor.test/stock/ListDepots"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input><wsdl:output><soap:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+  </wsdl:binding>
+  <wsdl:service name="StockService">
+    <wsdl:port name="StockPort" binding="tns:StockBinding"><soap:address location="@address@"/></wsdl:port>
+  </wsdl:service>
+</wsdl:definitions>

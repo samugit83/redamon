@@ -20,7 +20,9 @@ from pathlib import Path
 from typing import Dict, Iterable, List
 from urllib.parse import parse_qs, urlparse
 
+from recon.helpers import request_pacer
 from recon.helpers.docker_helpers import pull_image_or_use_local, run_tool_container
+from recon.helpers.resource_enum import tool_health
 
 
 SOURCE_NAME = "zap_ajax_spider"
@@ -513,6 +515,14 @@ def run_zap_ajax_spider(
         "raw_urls": 0,
     }
     debug_enabled = _zap_ajax_debug_enabled()
+
+    ceiling = request_pacer.ceiling()
+    if ceiling and seeds:
+        tool_health.note_not_run_under_ceiling(
+            "ZAP Ajax", "zap_ajax", len(seeds), ceiling, "a browser loads every page's files at once")
+        filtered, filter_meta = filter_zap_ajax_urls([], allowed_hosts, exclude_patterns, max_urls)
+        metadata.update(filter_meta, seeds_attempted=0)
+        return filtered, metadata
 
     # Skip a seed whose host another module already found unreachable: the ZAP
     # Ajax Spider otherwise spends its full per-seed run (up to ~780s) on a dead

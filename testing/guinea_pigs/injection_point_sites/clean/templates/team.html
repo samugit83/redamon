@@ -1,0 +1,5 @@
+{% extends "layout.html" %}
+{% block body %}
+<table>{% for name, area, role in people %}<tr><td>{{ name }}</td><td>{{ area }}</td><td>{{ role }}</td></tr>{% endfor %}</table>
+<p><a href="/team/find?name=O%27Dowd">Find a colleague</a> or <a href="/team/pattern?match=*k">search by pattern</a>.</p>
+{% endblock %}

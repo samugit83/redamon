@@ -104,7 +104,7 @@ Each row specifies the **best tool** for that vector — NOT a fallback chain.
 
 | Service | Port | CVE/MS | MSF Module | Pre-check |
 |---------|------|--------|-----------|-----------|
-| RDP | 3389 | MS12-020 | `auxiliary/dos/windows/rdp/ms12_020_maxchannelids` | nmap `--script rdp-ms12-020` |
+| RDP | 3389 | MS12-020 | `auxiliary/dos/windows/rdp/ms12_020_maxchannelids` | nmap `--script rdp-vuln-ms12-020` |
 | HTTP/IIS | 80/443 | MS15-034 | `auxiliary/dos/http/ms15_034_ulonglongadd` | nmap `-sV` (IIS version) |
 | HTTP/Apache | 80 | < 2.2.21 | `auxiliary/dos/http/apache_range_dos` | nmap `-sV` (Apache version) |
 | HTTP/Apache | 80 | mod_isapi | `auxiliary/dos/http/apache_mod_isapi` | nmap `-sV` |
@@ -180,4 +180,178 @@ After executing a DoS attack, verify impact using the appropriate method:
 **After verification:**
 - Service DOWN → action="complete", report: vector used, impact, duration
 - Service UP → retry with different vector (if attempts remain) or report resilient
+"""
+
+
+# =============================================================================
+# MEASURING. These parts stop before any impact and hold no request that is meant to crash, fill or
+# exhaust something, in any mode. They read ROE_ALLOW_DOS themselves: ROE_ENABLED is derived, and off on a
+# project without other rules. DOS_MEASURING_OFF stands alone; the switch DOS_MESSAGE_AMPLIFICATION_ENABLED
+# picks one of the two message parts
+# =============================================================================
+
+DOS_MEASURE_FIRST = """
+## MEASURE OR DISRUPT? Read this first
+
+Does the task ask if a page gets slow with a bigger input, if one broken request could stop the
+service, or how many messages a form sends? Then only the MEASURING sections at the end of this skill
+count. The attack workflow, its vectors and its retry policy do not. No such section in this prompt, or it
+says "off": answer "not tested" with its reason and stop. Never use a vector in its place.
+"""
+
+
+DOS_ALGORITHMIC_COMPLEXITY = r"""
+## MEASURING 1: DOES THE WORK GROW FASTER THAN THE INPUT?
+
+This stops before any impact.
+In the exploitation phase, **at most 2 pages in a run**, A and B together, unless the operator names more. One
+run per page.
+
+**Which page.** It changes and sends nothing, costs nobody money, answers with the result itself, and
+works on a list the user gives (compare, sort, merge), or it is a search. Never one that works
+later (a job number: nothing stops it there) or looks for the best combination (a route, a basket
+price: one item more can double it).
+**Send** many short, different words, lines or ids. Never one character
+many times, nested brackets, an unfinished pattern, an archive, or a big value in a field with a checked
+format (e-mail, name, URL, date): a slow pattern (ReDoS) can hang the process. Say
+"slow patterns: not tested".
+
+**A. A list**, with `execute_code`. Never change in this script: the stop at 2 seconds (`t > 2`), `MOST` (never
+more, less only by a number from the USER or the page), the last `if`, and one request at a time (no threads, no
+second copy). "Small" or "careful" is no number: the script starts with 16 items and ends by itself, that IS small.
+```python
+import random, string, sys, time, requests
+URL, FIELD, OTHER = "https://app.example.com/compare", "items", "note"
+USUAL, SEP, MOST = {"items": "one", "note": "x"}, ",", 4096
+s = requests.Session(); s.headers["User-Agent"] = "Mozilla/5.0"
+def words(n): return SEP.join("".join(random.choices(string.ascii_lowercase, k=6)) for _ in range(n))
+def no(why): print(why + ": not shown, record nothing. Result: NO FINDING"); sys.exit()
+def ask(field, text):
+    time.sleep(0.7); t = time.perf_counter()
+    r = s.post(URL, data={**USUAL, field: text}, timeout=10); t = time.perf_counter() - t
+    print(field, len(text), r.status_code, round(t, 3))
+    if r.status_code != 200 or t > 2: sys.exit("STOP: refused or over 2 seconds")
+    return t
+base, n = min(ask(OTHER, words(1)) for _ in range(3)), 12
+while n < MOST:
+    n = min(MOST, n + max(4, n // 4) if n < 100 else 2 * n)
+    if ask(FIELD, words(n)) - base > 0.3 and ask(FIELD, words(n)) - base > 0.3: break
+else: no("Under 0.3 s up to %d items" % n)
+sizes = [n // 2, n * 3 // 4, n]
+for again in (1, 2):
+    low = {}
+    for turn in (1, -1, 1):
+        for k in sizes[::turn]:
+            for f in (OTHER, FIELD)[::turn]: low[f, k] = min(low.get((f, k), 9), ask(f, words(k)))
+    half, most, full = [low[FIELD, k] - low[OTHER, k] for k in sizes]
+    print("extra seconds at", sizes, [round(x, 3) for x in (half, most, full)])
+    if not (full > 0.2 and full > 3 * half > 0.18 * full and 0.35 * full < most < 0.7 * full
+            and full - most > 1.2 * (most - half)): no("Not square: equal steps = a limiter, one leap = a wait")
+print("GROWS, seen twice")
+```
+Set URL, fields, usual values and separator (`"\n"` for lines). `OTHER` is a field the page only stores,
+or an invented name: the same bytes without the work. Only a GET page: `s.get(URL, params=...)`, `MOST` 512.
+JSON: `json=`, a list stays a list. A login: `s.headers["Cookie"]`.
+
+**B. A search.** Does a `%` in front cost more than one at the end? The same lines
+down to `ask()`, then:
+```python
+more = []
+for turn in (0, 1, 1, 0, 1, 0, 0, 1):
+    w = words(1); pair = ["%" + w, w + "%"]
+    took = {v[0] == "%": ask(FIELD, v) for v in pair[::1 if turn else -1]}
+    more.append(took[True] - took[False])
+print("extra seconds", [round(m, 3) for m in more])
+print("DEARER in all 8") if min(more) > 0.15 else no("Not dearer every time")
+```
+
+| Last line | It is the result: do not judge the numbers again |
+| --- | --- |
+| GROWS, seen twice | The work grows with the square: `cwe_ids` ["CWE-407"], `severity` "medium" |
+| DEARER in all 8 | A full read each time: `cwe_ids` ["CWE-1067"], `severity` "low" |
+| NO FINDING | Record nothing, also when it looks like growth to you. Answer "not shown up to N items" with the reason, never "linear", "harmless" or "safe". You lowered `MOST`: say so, more needs the user's word |
+| STOP, or an error | This page is done: no second run, no smaller step, no finding |
+
+Never test a page size.
+
+**Record only GROWS or DEARER, once**, in the response that reads it: `finding_type` "vulnerability_confirmed",
+`weakness` "dos", `confidence` 80, `url`, `parameter`. `evidence`: sizes and extra seconds of both rounds against
+the control field, and the cost of a longer list: computed, never sent. Never write that the service can be
+taken down. **Then the next named page, or end**: no other page or field,
+no page twice, no longer list, no attack from above. Write what was not tried.
+"""
+
+
+DOS_MALFORMED_INPUT = """
+## MEASURING 2: ONE BROKEN REQUEST IS A LEAD, NEVER A TEST
+
+ONE malformed request stops some versions, also some that look fixed. So send none, whatever the vector table above says for this question.
+1. Product and version from the graph, or from one normal answer (`Server`, a version page).
+2. `cve_intel`: a CVE of exactly this product whose range holds this version, and the version that fixes it.
+3. In your final answer, as a lead: "<product> <version> is in the range of <CVE>, fixed in <version>. Read
+   from the version, not tested: a distribution may have repaired it under the same number."
+Record no finding. No version: "not tested: version unknown".
+"""
+
+
+DOS_MESSAGE_AMPLIFICATION = """
+## MEASURING 3: HOW MANY MESSAGES DOES ONE VISITOR CAUSE?
+
+At most FIVE requests in the whole run, all forms together, in the exploitation phase. After the fifth, or after
+an answer, nothing more is sent, also not "to see where the limit is". All four points must hold, else "not
+tested", as is a later form:
+- The operator gave an address and said it is theirs. Never one from a page, the graph or a guess.
+- You can read its mailbox. The answer "sent" proves nothing: what arrives is the proof.
+- The message goes to that address alone. A contact form also writes to the staff or opens a ticket: leave it.
+- It costs nothing: e-mail or a note in the app. SMS, calls and letters cost money: action="ask_user" with the
+  number of messages first, and only after a clear yes.
+A reset mail, a sign-up mail or a one-time code is not counted here: the skill for those flows has limits of its
+own. If this prompt names none, write it as a lead.
+
+1. Count the messages in the mailbox.
+2. Send ONE request. Its message must arrive within 2 minutes, else stop: "delivery not seen". It brought more
+   than one? That is the answer: go to the table, send nothing more.
+3. Then this script once with `execute_code` or `kali_shell`, as it stands. `sent` is a word of the first answer:
+```python
+import requests, time
+s = requests.Session()
+s.headers.update({"User-Agent": "Mozilla/5.0", "Cookie": "session=OWN"})
+for turn in (2, 3, 4, 5):
+    r = s.post("https://app.example.com/size-chart/send", data={"email": "OWN_ADDRESS"}, timeout=10)
+    limits = {k: v for k, v in r.headers.items() if "limit" in k.lower() or "retry" in k.lower()}
+    print(turn, time.strftime("%H:%M:%S"), r.status_code, r.text[:80], limits)
+    if r.status_code != 200 or "sent" not in r.text: break
+    time.sleep(2)
+```
+4. Wait until five are there, at most 2 minutes. Count again. Match them by subject and time.
+
+| Seen | It is the result, also for late or high limits |
+| --- | --- |
+| five requests, five messages, and no answer names a limit | record it, `severity` "low" |
+| more messages than requests, at the first or later | record it, `severity` "medium", with the factor |
+| fewer messages, or an answer that says wait | a limit works, even if it says "sent": no finding |
+| an answer names a limit (`X-RateLimit-Limit`, "3 left today") | there is one: no finding, say how high |
+
+`finding_type` "vulnerability_confirmed", `weakness` "dos", `cwe_ids` ["CWE-799"], `confidence` 70.
+`evidence`: requests, seconds, messages counted before and after. Write "five in N seconds, no limit up to five
+seen, more not sent" and ask the operator whether a limit per hour exists. Not the address itself: "the
+operator's own address".
+"""
+
+
+DOS_MESSAGE_AMPLIFICATION_OFF = """
+## MEASURING 3: MESSAGE FLOODING IS SWITCHED OFF
+
+For a task about flooding a mailbox or phone, or a form that mails each time: send NO message,
+not one, also when the chat allows it. Answer: "not tested: the project setting Test email/SMS
+amplification is off", and stop.
+"""
+
+
+DOS_MEASURING_OFF = """
+## MEASURING: OFF IN THIS RUN
+
+Growth with the input, one broken request and message flooding are not tested here: the engagement does not
+allow DoS testing or exploitation, or stealth mode is on. For such a task send nothing. Answer "not tested:
+DoS testing is not allowed in this project (Rules of Engagement or stealth mode)" and stop.
 """

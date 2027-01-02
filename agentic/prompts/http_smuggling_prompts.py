@@ -364,3 +364,13 @@ EQUALS the smuggled request's response AND DIFFERS from the normal baseline. Mat
 one but not distinguishing from the other is not proof. Prove the primitive on
 YOURSELF (your own navigation), never on a stranger.
 """
+
+
+# =============================================================================
+# HAND-OVER (only while web_cache_poisoning is on)
+# =============================================================================
+HTTP_SMUGGLING_WEB_CACHE_POINTER = """
+### Poisoning a cache without a desync has a skill of its own
+A header, cookie, parameter or body that changes a STORED page while every server agrees where the request
+ends: action="switch_skill" to `web_cache_poisoning`. Here only a desync fills the cache.
+"""

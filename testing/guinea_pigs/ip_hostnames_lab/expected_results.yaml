@@ -89,6 +89,9 @@ determinism:
   routeExposureJevAssess: false
   routeExposureJevRank: false
   routeExposureJevWallCheck: false
+  injectionPointScanJevErrors: false
+  injectionPointScanJevRank: false
+  injectionPointScanJevSsrf: false
   serializedScanJevRank: false
   jsReconAiSdkDetectionEnabled: false
   # modules that reach third parties or are irrelevant here

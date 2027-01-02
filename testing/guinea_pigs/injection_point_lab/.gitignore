@@ -1,0 +1,6 @@
+__pycache__/
+reports/screenshots/
+reports/agent/
+reports/*.hits.json
+exam/work/
+reports/*.ids.json

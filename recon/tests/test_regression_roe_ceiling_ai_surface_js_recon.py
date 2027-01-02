@@ -53,6 +53,8 @@ from recon.helpers.js_recon import sourcemap as sm  # noqa: E402
 from recon.main_recon_modules import ai_surface_recon as ai  # noqa: E402
 from recon.main_recon_modules import js_recon as jr  # noqa: E402
 
+from pacer_slots import ceiling_slots
+
 T0 = 100.0
 JS = "https://app.example.test/static/main.js"
 MAP = "https://app.example.test/static/main.js.map"
@@ -201,7 +203,7 @@ def public_hosts(monkeypatch):
 def _one_slot_each(stamps, rps):
     """Every request had a slot of its own on the one clock: T0, T0 + 1/C, ..."""
     assert stamps, "nothing was sent"
-    assert sorted(stamps) == pytest.approx([T0 + k / rps for k in range(len(stamps))])
+    assert sorted(stamps) == pytest.approx(ceiling_slots(T0, rps, len(stamps)))
 
 
 def _ai_combined(hosts=("ai1.example.test", "ai2.example.test")) -> dict:
@@ -306,7 +308,7 @@ class TestAiSurface:
         cand = {"endpoints": [{"path": f"/v1/p{i}", "iface": "llm-chat"} for i in range(3)],
                 "host_is_ai": False}
         out = ai._probe_chat("https://ai.example.test", cand, ai.requests.Session(), 2, True)
-        assert len(wire.sent) == 3 and now[0] == pytest.approx(T0 + 1.0)
+        assert len(wire.sent) == 3 and now[0] == pytest.approx(T0 + 1.1)
         assert out["latency_p50_ms"] == 0.0
 
     def test_a_429_backs_off_every_requester(self, ceiling, wire, public_hosts):
@@ -343,7 +345,7 @@ class TestJsRecon:
         assert resp is not None and resp.status_code == 200
         assert wire.urls() == [JS, "https://app.example.test/static/next.js",
                                "https://cdn.example.test/main.js"]
-        assert wire.stamps() == pytest.approx([T0, T0 + 0.5, T0 + 1.0])
+        assert wire.stamps() == pytest.approx([T0, T0 + 0.5, T0 + 1.1])
 
     def test_a_refused_hop_takes_no_slot(self, ceiling, wire, public_hosts):
         ceiling(2)
@@ -370,7 +372,7 @@ class TestJsRecon:
         for i in range(3):
             assert hop_guard.fetch_hop_by_hop("GET", f"https://app.example.test/{i}.js", timeout=5,
                                               url_guard=lambda _u: True, send=send) is not None
-        assert stamps == pytest.approx([T0, T0 + 0.5, T0 + 1.0])
+        assert stamps == pytest.approx([T0, T0 + 0.5, T0 + 1.1])
 
     def test_a_source_map_fetch_takes_a_slot_per_request_and_hop(self, ceiling, wire, public_hosts):
         ceiling(2)
@@ -380,7 +382,7 @@ class TestJsRecon:
         assert sm._fetch_sourcemap(MAP, timeout=5, outcome=outcome) is not None
         assert outcome["reason"] == "ok"
         assert [m for _, m, _ in wire.sent] == ["HEAD", "GET", "GET"]
-        assert wire.stamps() == pytest.approx([T0, T0 + 0.5, T0 + 1.0])
+        assert wire.stamps() == pytest.approx([T0, T0 + 0.5, T0 + 1.1])
 
     def test_the_missing_key_control_takes_a_slot(self, ceiling, wire, public_hosts):
         ceiling(2)

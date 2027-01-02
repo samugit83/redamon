@@ -27,7 +27,7 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).parent.parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from recon.partial_recon_modules.graph_builders import graph_url_scope, url_host
+from recon.partial_recon_modules.graph_builders import form_hidden, graph_url_scope, url_host
 from recon.partial_recon_modules.helpers import ip_mode_recon, partial_settings, scope_roots
 
 
@@ -120,6 +120,7 @@ def run_endpoint_ai_classifier(config: dict):
         param_rows = session.run(
             """
             MATCH (e:Endpoint {user_id:$u, project_id:$p})-[:HAS_PARAMETER]->(p:Parameter)
+            WHERE NOT """ + form_hidden("p") + """
             RETURN DISTINCT e.baseurl AS baseurl, e.path AS path,
                    p.name AS name, p.position AS position
             """,

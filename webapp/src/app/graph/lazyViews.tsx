@@ -46,6 +46,7 @@ const loadDnsDriftTable = () => import('./components/RedZoneTables/DnsDriftTable
 const loadAiTables = () => import('./components/RedZoneTables/AiTables')
 const loadWebCachePoisonTable = () => import('./components/RedZoneTables/WebCachePoisonTable')
 const loadRouteExposureTable = () => import('./components/RedZoneTables/RouteExposureTable')
+const loadInjectionPointTable = () => import('./components/RedZoneTables/InjectionPointTable')
 
 /** The warm-up's order: the tab bar's own views first. lazyViews.test.ts keeps it complete. */
 const VIEW_CHUNKS: ReadonlyArray<() => Promise<unknown>> = [
@@ -79,6 +80,7 @@ const VIEW_CHUNKS: ReadonlyArray<() => Promise<unknown>> = [
   loadAiTables,
   loadWebCachePoisonTable,
   loadRouteExposureTable,
+  loadInjectionPointTable,
 ]
 
 /** Where requestIdleCallback is missing (Safari): long enough for the graph's first render to go first. */
@@ -215,6 +217,10 @@ export const WebCachePoisonTable = memo(dynamic(
 
 export const RouteExposureTable = memo(dynamic(
   () => loadChunk(() => loadRouteExposureTable().then(m => m.RouteExposureTable), { label: 'this table' }),
+))
+
+export const InjectionPointTable = memo(dynamic(
+  () => loadChunk(() => loadInjectionPointTable().then(m => m.InjectionPointTable), { label: 'this table' }),
 ))
 
 export const ReconDeltaTable = memo(dynamic(

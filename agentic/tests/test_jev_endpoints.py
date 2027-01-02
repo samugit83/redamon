@@ -61,6 +61,17 @@ ROUTE_ASSESS_BODY = {"candidates": [{"path": "/internal/users/export", "anon_sta
                                      "det_signals": ["pii_others"], "auth_expected_by": ["path_word"],
                                      "generated_by": "found"}],
                      "user_id": "u1", "project_id": "p1"}
+_FIELD = {"name": "customer", "path": f"/orders/{CANARY}", "method": "GET", "position": "query",
+          "type": "string", "hidden": False, "from_form": True}
+INJECTION_FIELDS_BODY = {"fields": [{**_FIELD, "category": "id_params", "required": True, "declared_only": False},
+                                    {"name": "theme", "path": "/"}],
+                         "user_id": "u1", "project_id": "p1"}
+INJECTION_ERRORS_BODY = {"errors": [{"text": f"near {CANARY}: syntax error", "status": 500, "normal_status": 200,
+                                     "content_class": "html", "trigger": "quote"}],
+                         "user_id": "u1", "project_id": "p1"}
+INJECTION_LEADS_BODY = {"leads": [{**_FIELD, "name": "logo_url", "reasons": ["name", "route"],
+                                   "siblings": ["title", "size"]}],
+                        "user_id": "u1", "project_id": "p1"}
 
 
 @pytest.fixture(scope="module")
@@ -109,6 +120,9 @@ PATHS = {
     "/jev/serialized-classify": SERIALIZED_BODY,
     "/jev/route-privacy-rank": ROUTE_PRIVACY_BODY,
     "/jev/route-exposure-assess": ROUTE_ASSESS_BODY,
+    "/jev/injection-field-rank": INJECTION_FIELDS_BODY,
+    "/jev/injection-error-read": INJECTION_ERRORS_BODY,
+    "/jev/injection-ssrf-rank": INJECTION_LEADS_BODY,
 }
 
 
@@ -467,6 +481,27 @@ def _noul_answers_for(req):
     ("/jev/route-exposure-assess", {"candidates": [{"path": "/a", "anon_status": 1000}]}),
     # The verdict is never an input: Jev's kind must stay a second opinion.
     ("/jev/route-exposure-assess", {"candidates": [{"path": "/a", "route_class": "internal_api"}]}),
+    ("/jev/injection-field-rank", {"fields": []}),
+    ("/jev/injection-field-rank", {"fields": [{"name": "q", "path": "/"}] * 401}),
+    ("/jev/injection-field-rank", {"fields": [{"name": "", "path": "/"}]}),
+    ("/jev/injection-field-rank", {"fields": [{"name": "n" * 129, "path": "/"}]}),
+    ("/jev/injection-field-rank", {"fields": [{"name": "q", "path": "/" + "x" * 200}]}),
+    ("/jev/injection-field-rank", {"fields": [{"name": "q", "path": "/", "category": "sql"}]}),
+    ("/jev/injection-field-rank", {"fields": [{"name": "q", "path": "/", "value": "secret"}]}),
+    ("/jev/injection-error-read", {"errors": []}),
+    ("/jev/injection-error-read", {"errors": [{"text": "x"}] * 21}),
+    ("/jev/injection-error-read", {"errors": [{"text": ""}]}),
+    ("/jev/injection-error-read", {"errors": [{"text": "x" * 1501}]}),
+    ("/jev/injection-error-read", {"errors": [{"text": "x", "trigger": "semicolon"}]}),
+    ("/jev/injection-error-read", {"errors": [{"text": "x", "headers": {"Cookie": "a"}}]}),
+    ("/jev/injection-error-read", {"errors": [{"text": "x", "injection_class": "sql_injection"}]}),
+    ("/jev/injection-ssrf-rank", {"leads": []}),
+    ("/jev/injection-ssrf-rank", {"leads": [{"name": "u", "path": "/"}] * 21}),
+    ("/jev/injection-ssrf-rank", {"leads": [{"name": "u", "path": "/", "reasons": ["guess"]}]}),
+    ("/jev/injection-ssrf-rank", {"leads": [{"name": "u", "path": "/", "siblings": ["s"] * 21}]}),
+    ("/jev/injection-ssrf-rank", {"leads": [{"name": "u", "path": "/", "siblings": ["s" * 61]}]}),
+    ("/jev/injection-ssrf-rank", {"leads": [{"name": "u", "path": "/", "confidence": 0.3}]}),
+    ("/jev/injection-ssrf-rank", {"leads": [{"name": "u", "path": "/", "injection_subtype": "webhook"}]}),
 ])
 def test_the_per_item_request_models_refuse_out_of_bounds_bodies(client, path, patch_body):
     s1 = AsyncMock()
@@ -518,6 +553,24 @@ def test_route_exposure_assess_success_shape(client):
     assert CANARY not in resp.text
 
 
+@pytest.mark.parametrize("path,count", [("/jev/injection-field-rank", 2), ("/jev/injection-ssrf-rank", 1)])
+def test_the_injection_rankings_success_shape(client, path, count):
+    with _owner_ok(), _providers([JEV_ROW]), _mock_typesafe(_noul_answers_for):
+        resp = _post(client, path, PATHS[path])
+    assert resp.status_code == 200, resp.text
+    assert resp.json() == {"scores": [0.8] * count, "model": "jev-1.13.0"}
+
+
+def test_injection_error_read_success_shape(client):
+    answers = {"kind": {"type": "choice", "choice": "directory_error", "confidence": 0.77}}
+    with _owner_ok(), _providers([JEV_ROW]), \
+            patch("jev_client.system_one", AsyncMock(return_value={"model": "jev-1.13.0", "answers": answers})):
+        resp = _post(client, "/jev/injection-error-read", INJECTION_ERRORS_BODY)
+    assert resp.status_code == 200, resp.text
+    assert resp.json() == {"labels": [{"kind": "directory_error", "confidence": 77}], "model": "jev-1.13.0"}
+    assert CANARY not in resp.text
+
+
 def test_crawl_seed_order_success_shape(client):
     with _owner_ok(), _providers([JEV_ROW]), _mock_typesafe(_noul_answers_for):
         resp = _post(client, "/jev/crawl-seed-order", CRAWL_SEED_BODY)
@@ -529,11 +582,13 @@ def test_crawl_seed_order_success_shape(client):
     ("/jev/ffuf-base-paths", 3), ("/jev/page-type", 5), ("/jev/tool-health", 1),
     ("/jev/crawl-seed-order", 2), ("/jev/serialized-classify", 2),
     ("/jev/route-privacy-rank", 2), ("/jev/route-exposure-assess", 2),
+    ("/jev/injection-field-rank", 2), ("/jev/injection-error-read", 1), ("/jev/injection-ssrf-rank", 1),
 ])
 def test_the_per_item_log_line_counts_the_questions_asked(client, caplog, path, questions):
     caplog.set_level(logging.INFO)
-    # These two ask a choice, which a noul-only answer would fail.
-    answers = _valid_answers if path in ("/jev/serialized-classify", "/jev/route-exposure-assess") \
+    # These ask a choice, which a noul-only answer would fail.
+    answers = _valid_answers if path in ("/jev/serialized-classify", "/jev/route-exposure-assess",
+                                         "/jev/injection-error-read") \
         else _noul_answers_for
     with _owner_ok(), _providers([JEV_ROW]), _mock_typesafe(answers):
         _post(client, path, PATHS[path])

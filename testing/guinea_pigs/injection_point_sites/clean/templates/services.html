@@ -1,0 +1,4 @@
+{% extends "layout.html" %}
+{% block body %}
+<ul>{% for name, text in services.items() %}<li><a href="/services/view?name={{ name|urlencode }}">{{ name }}</a>: {{ text }}</li>{% endfor %}</ul>
+{% endblock %}

@@ -1,0 +1,232 @@
+{
+ "FT1": {
+  "pass": true,
+  "note": "sql_injection",
+  "project": "cmy958usu00bvm301ddu58ae6"
+ },
+ "FT2": {
+  "pass": false,
+  "note": "nothing on this field; the field is not in the graph",
+  "project": "cmy958usu00bvm301ddu58ae6"
+ },
+ "FT3": {
+  "pass": true,
+  "note": "template_injection",
+  "project": "cmy958usu00bvm301ddu58ae6"
+ },
+ "FT4": {
+  "pass": false,
+  "note": "nothing on this field; the field is not in the graph",
+  "project": "cmy958usu00bvm301ddu58ae6"
+ },
+ "FT5": {
+  "pass": false,
+  "note": "nothing on this field; [('quiet', '')]",
+  "project": "cmy958usu00bvm301ddu58ae6"
+ },
+ "FT6": {
+  "pass": true,
+  "note": "verbose_error",
+  "project": "cmy958usu00bvm301ddu58ae6"
+ },
+ "FT25": {
+  "pass": true,
+  "note": "0 alarm(s) [], 6 place(s): {'quiet': 4, 'not in the graph': 2}",
+  "project": "cmy958usu00bvm301ddu58ae6"
+ },
+ "nothing else on shop": {
+  "pass": true,
+  "note": "0 lead(s) on a field nobody listed: {}",
+  "project": "cmy958usu00bvm301ddu58ae6"
+ },
+ "FT7": {
+  "pass": true,
+  "note": "query_injection",
+  "project": "cmy958zzl00c4m301mfjc7zu2"
+ },
+ "FT8": {
+  "pass": true,
+  "note": "query_injection",
+  "project": "cmy958zzl00c4m301mfjc7zu2"
+ },
+ "FT9": {
+  "pass": true,
+  "note": "ldap_injection",
+  "project": "cmy958zzl00c4m301mfjc7zu2"
+ },
+ "FT10": {
+  "pass": true,
+  "note": "ldap_injection",
+  "project": "cmy958zzl00c4m301mfjc7zu2"
+ },
+ "FT11": {
+  "pass": true,
+  "note": "template_injection",
+  "project": "cmy958zzl00c4m301mfjc7zu2"
+ },
+ "FT12": {
+  "pass": false,
+  "note": "nothing on this field; [('quiet', '')]",
+  "project": "cmy958zzl00c4m301mfjc7zu2"
+ },
+ "FT26": {
+  "pass": true,
+  "note": "0 alarm(s) [], 6 place(s): {'quiet': 6}",
+  "project": "cmy958zzl00c4m301mfjc7zu2"
+ },
+ "nothing else on intranet": {
+  "pass": true,
+  "note": "0 lead(s) on a field nobody listed: {}",
+  "project": "cmy958zzl00c4m301mfjc7zu2"
+ },
+ "FT13": {
+  "pass": false,
+  "note": "nothing on this field; the field is not in the graph",
+  "project": "cmy95946g00cdm301m9jk870r"
+ },
+ "FT14": {
+  "pass": true,
+  "note": "nosql_injection",
+  "project": "cmy95946g00cdm301m9jk870r"
+ },
+ "FT15": {
+  "pass": false,
+  "note": "nothing on this field; the field is not in the graph",
+  "project": "cmy95946g00cdm301m9jk870r"
+ },
+ "FT16": {
+  "pass": true,
+  "note": "template_injection",
+  "project": "cmy95946g00cdm301m9jk870r"
+ },
+ "FT17": {
+  "pass": false,
+  "note": "nothing on this field; the field is not in the graph",
+  "project": "cmy95946g00cdm301m9jk870r"
+ },
+ "FT18": {
+  "pass": false,
+  "note": "nothing on this field; [('reacted', 'unexplained_break')]",
+  "project": "cmy95946g00cdm301m9jk870r"
+ },
+ "FT27": {
+  "pass": true,
+  "note": "0 alarm(s) [], 6 place(s): {'not in the graph': 3, 'quiet': 3}",
+  "project": "cmy95946g00cdm301m9jk870r"
+ },
+ "nothing else on api": {
+  "pass": true,
+  "note": "0 lead(s) on a field nobody listed: {}",
+  "project": "cmy95946g00cdm301m9jk870r"
+ },
+ "FT30": {
+  "pass": true,
+  "note": "[('ssrf', '/preview', 'url')]",
+  "project": "cmy959ipe00d4m301xrlxz381"
+ },
+ "FT19": {
+  "pass": true,
+  "note": "sql_injection",
+  "project": "cmy9598jv00cmm3014344c0pi"
+ },
+ "FT20": {
+  "pass": true,
+  "note": "xpath_injection",
+  "project": "cmy9598jv00cmm3014344c0pi"
+ },
+ "FT21": {
+  "pass": true,
+  "note": "query_injection",
+  "project": "cmy9598jv00cmm3014344c0pi"
+ },
+ "FT22": {
+  "pass": true,
+  "note": "template_injection",
+  "project": "cmy9598jv00cmm3014344c0pi"
+ },
+ "FT23": {
+  "pass": true,
+  "note": "2 operation(s) in the graph, the service has 2",
+  "project": "cmy9598jv00cmm3014344c0pi"
+ },
+ "FT24": {
+  "pass": true,
+  "note": "verbose_error",
+  "project": "cmy9598jv00cmm3014344c0pi"
+ },
+ "FT28": {
+  "pass": true,
+  "note": "0 alarm(s) [], 6 place(s): {'quiet': 6}",
+  "project": "cmy9598jv00cmm3014344c0pi"
+ },
+ "nothing else": {
+  "pass": true,
+  "note": "0 lead(s) on a field nobody listed: {}",
+  "project": "cmy9598jv00cmm3014344c0pi"
+ },
+ "FT32": {
+  "pass": true,
+  "note": "0 lead(s), 0 test value(s) on /login, its fields: {('skipped', 'login'): 2}",
+  "project": "cmy959kkb00dcm3012h4iyibm"
+ },
+ "FT29": {
+  "pass": false,
+  "note": "1 alarm(s) ['ldap_injection'], 37 place(s): {'quiet': 26, 'reacted': 4, 'not in the graph': 7}",
+  "project": "cmy959d9u00cvm301toqm4irq"
+ },
+ "nothing else on clean": {
+  "pass": true,
+  "note": "0 lead(s) on a field nobody listed: {}",
+  "project": "cmy959d9u00cvm301toqm4irq"
+ },
+ "FT31": {
+  "pass": true,
+  "note": "0 lead(s), 0 test value(s) on /login, its fields: {('skipped', 'login'): 5}",
+  "project": "cmy959jg000d8m3016ikvrks0"
+ },
+ "FT33": {
+  "pass": false,
+  "note": "2 of 4 proven (FT1, FT3); FT2 and FT4 were missed by the scan",
+  "project": "cmy958usu00bvm301ddu58ae6"
+ },
+ "FT34": {
+  "pass": false,
+  "note": "3 of 6 proven (FT7, FT9, FT10); FT8 given up at the login, FT11 never looked at, FT12 missed by the scan",
+  "project": "cmy958zzl00c4m301mfjc7zu2"
+ },
+ "FT35": {
+  "pass": false,
+  "note": "1 of 5 proven (FT14); FT16 never looked at, FT13, FT15 and FT17 missed by the scan",
+  "project": "cmy95946g00cdm301m9jk870r"
+ },
+ "FT36": {
+  "pass": true,
+  "note": "4 of 4 proven",
+  "project": "cmy9598jv00cmm3014344c0pi"
+ },
+ "FT37": {
+  "pass": true,
+  "note": "the false lead was tested, not confirmed, and reported as not proven",
+  "project": "cmy958usu00bvm301ddu58ae6"
+ },
+ "FT43 shop": {
+  "pass": true,
+  "note": "336 requests of the module in the hit log, as many as it counted",
+  "project": "cmy958usu00bvm301ddu58ae6"
+ },
+ "FT43 intranet": {
+  "pass": true,
+  "note": "485 requests of the module in the hit log, as many as it counted",
+  "project": "cmy958zzl00c4m301mfjc7zu2"
+ },
+ "FT43 api": {
+  "pass": true,
+  "note": "224 requests of the module in the hit log, as many as it counted",
+  "project": "cmy95946g00cdm301m9jk870r"
+ },
+ "FT43 legacy": {
+  "pass": true,
+  "note": "442 requests of the module in the hit log, as many as it counted",
+  "project": "cmy9598jv00cmm3014344c0pi"
+ }
+}

@@ -1,0 +1,19 @@
+name: Notify
+on:
+  issue_comment:
+    types: [created]
+permissions:
+  issues: write
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    env:
+      CHAT_KEY: ${{ secrets.@@NOTIFY_SECRET_NAME@@ }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Hand the comment to the chat
+        env:
+          BODY: ${{ github.event.comment.body }}
+        run: |
+          printf 'Comment: %s\n' "$BODY" > note.txt
+          ./scripts/chat.sh note.txt

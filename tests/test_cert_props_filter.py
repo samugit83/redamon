@@ -89,7 +89,7 @@ def _tlsx_payload(sans):
         "subject_cn": "mail.acme.test", "subject_an": sans,
         "issuer_cn": "R3", "issuer_dn": "CN=R3",
         "fingerprint_hash": {"sha256": "aabbccdd"},
-        "not_before": "2026-01-01T00:00:00Z", "not_after": "2027-01-01T00:00:00Z",
+        "not_before": "2026-01-01T00:00:00Z", "not_after": "2099-01-01T00:00:00Z",
     })
     by_target = _parse_tlsx_output(line, {"mail.acme.test:993": "203.0.113.5"})
     return {"domain": "acme.test", "tlsx": {"by_target": by_target}}
@@ -131,7 +131,7 @@ def _run_httpx(cert_extra):
     cert = {
         "subject_cn": "www.acme.test", "issuer": ["R3"],
         "fingerprint_sha256": "aabbccdd",
-        "not_before": "2026-01-01T00:00:00Z", "not_after": "2027-01-01T00:00:00Z",
+        "not_before": "2026-01-01T00:00:00Z", "not_after": "2099-01-01T00:00:00Z",
     }
     cert.update(cert_extra)
     recon = {"http_probe": {"by_url": {"https://www.acme.test": {

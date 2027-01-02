@@ -17,7 +17,8 @@ from recon.tests.golden_settings_runner import resolve
 
 JEV_ONLY_COLUMNS = ("ffufJevBasePaths", "httpxJevPageType", "resourceEnumJevToolHealth",
                     "hakrawlerJevSeedOrder", "serializedScanJevRank",
-                    "routeExposureJevRank", "routeExposureJevWallCheck", "routeExposureJevAssess")
+                    "routeExposureJevRank", "routeExposureJevWallCheck", "routeExposureJevAssess",
+                    "injectionPointScanJevRank", "injectionPointScanJevErrors", "injectionPointScanJevSsrf")
 
 
 def _runtime_key(column: str) -> str:

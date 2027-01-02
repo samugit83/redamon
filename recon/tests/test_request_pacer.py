@@ -22,7 +22,9 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 
 from recon.helpers import request_pacer
-from recon.helpers.request_pacer import RequestPacer, ceiling_rps
+from recon.helpers.request_pacer import WINDOW_S, RequestPacer, ceiling_rps
+
+from pacer_slots import ceiling_slots
 
 
 @pytest.fixture(autouse=True)
@@ -88,6 +90,130 @@ def test_n_requests_at_ceiling_c_take_at_least_n_minus_1_over_c(fake_time, n, rp
         stamps.append(now[0])
     assert stamps[-1] - stamps[0] >= (n - 1) / rps - 1e-9
     assert all(b - a == pytest.approx(1 / rps) for a, b in zip(stamps, stamps[1:]))
+
+
+@pytest.mark.parametrize("rps", [1, 2, 3, 5, 7, 10, 2.5])
+def test_a_request_late_by_a_twentieth_never_makes_one_too_many_in_a_second(fake_time, rps):
+    """At exactly 1 / rps apart, rps + 1 requests span one second to the millisecond,
+    and the first one arriving late puts them all inside it."""
+    now, _ = fake_time
+    pacer = RequestPacer(rps, window=WINDOW_S)
+    stamps = []
+    for k in range(40):
+        pacer.acquire()
+        stamps.append(now[0] + (0.05 if k % 3 == 0 else 0.0))
+    busiest = max(sum(1 for s in stamps if t <= s < t + 1.0) for t in stamps)
+    assert busiest <= rps
+    assert now[0] - 100.0 <= WINDOW_S * 39 / min(rps, int(rps)) + 1e-9   # a tenth slower at most
+
+
+def test_the_window_holds_across_threads():
+    pacer = RequestPacer(4, clock=lambda: 100.0, sleep=lambda _s: None, window=WINDOW_S)
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        waits = list(pool.map(lambda _: pacer.acquire(), range(400)))
+    assert sorted(waits) == pytest.approx(ceiling_slots(0.0, 4, 400))
+
+
+def test_a_quiet_gap_does_not_reset_the_window(fake_time):
+    now, _ = fake_time
+    pacer = RequestPacer(2, window=WINDOW_S)
+    pacer.acquire()                      # 100.0
+    now[0] = 100.9
+    pacer.acquire()                      # 100.9: one second holds these two
+    pacer.acquire()
+    assert now[0] == pytest.approx(101.4)
+    pacer.acquire()
+    assert now[0] == pytest.approx(100.9 + WINDOW_S)
+
+
+# ---------------------------------------------------------------------------
+# An external tool's turn
+# ---------------------------------------------------------------------------
+
+def test_a_tool_has_a_second_without_requests_on_both_sides(fake_time):
+    now, _ = fake_time
+    pacer = RequestPacer(2)
+    pacer.acquire()                      # 100.0
+    with pacer.tool_turn():
+        assert now[0] == pytest.approx(100.0 + WINDOW_S)
+        now[0] += 30                     # the tool sends with a clock of its own
+    pacer.acquire()
+    assert now[0] == pytest.approx(130.0 + 2 * WINDOW_S)
+
+
+def test_two_tools_in_a_row_keep_the_second_between_them(fake_time):
+    now, _ = fake_time
+    pacer = RequestPacer(2)
+    with pacer.tool_turn():
+        assert now[0] == 100.0           # nothing was sent before: no wait
+        now[0] += 5
+    with pacer.tool_turn():
+        assert now[0] == pytest.approx(105.0 + WINDOW_S)
+
+
+def test_below_one_request_per_second_a_tool_waits_as_long_as_a_request_would(fake_time):
+    now, _ = fake_time
+    pacer = RequestPacer(0.5)
+    pacer.acquire()                      # 100.0
+    with pacer.tool_turn():
+        assert now[0] == pytest.approx(100.0 + 2 * WINDOW_S)
+    pacer.acquire()
+    assert now[0] == pytest.approx(100.0 + 4 * WINDOW_S)
+
+
+def test_a_tool_that_raises_still_ends_its_turn(fake_time):
+    now, _ = fake_time
+    pacer = RequestPacer(2)
+    with pytest.raises(TimeoutError):
+        with pacer.tool_turn():
+            now[0] += 5
+            raise TimeoutError
+    pacer.acquire()
+    assert now[0] == pytest.approx(105.0 + WINDOW_S)
+
+
+def test_the_turn_costs_nothing_without_a_ceiling():
+    pacer = RequestPacer(0, clock=_forbidden, sleep=_forbidden)
+    with pacer.tool_turn():
+        pass
+
+
+def test_the_turn_is_taken_at_every_call_of_a_decorated_runner(fake_time):
+    now, _ = fake_time
+
+    @request_pacer.tool_turn()           # decorated at import, before the run's settings are known
+    def run_tool():
+        started.append(now[0])
+        now[0] += 1
+
+    started = []
+    run_tool()
+    request_pacer.configure({"ROE_ENABLED": True, "ROE_GLOBAL_MAX_RPS": 2})
+    run_tool()
+    run_tool()
+    assert started == pytest.approx([100.0, 101.0, 102.0 + WINDOW_S])
+
+
+def test_the_numbers_a_tool_is_given():
+    assert (request_pacer.tool_delay_s(), request_pacer.windowed_rate(50),
+            request_pacer.paced_budget(300, 100)) == (0.0, 50, 300)
+    cmd = ["docker", "run", "httpx", "-t", "50", "-rl", "50"]
+    assert request_pacer.paced_httpx(cmd) is cmd
+
+    request_pacer.configure({"ROE_ENABLED": True, "ROE_GLOBAL_MAX_RPS": 5})
+    assert request_pacer.tool_delay_s() == pytest.approx(0.22)
+    assert [request_pacer.windowed_rate(r) for r in (50, 2, 1, 0)] == [2, 2, 1, 1]
+    assert request_pacer.paced_budget(300, 100) == 340
+    assert request_pacer.paced_httpx(cmd) == [
+        "docker", "run", "httpx", "-t", "1", "-rl", "2", "-retries", "0", "-delay", "400ms"]
+    assert cmd == ["docker", "run", "httpx", "-t", "50", "-rl", "50"]
+
+
+@pytest.mark.parametrize("rps", [0.5, 1])
+def test_the_lowest_ceilings_give_a_tool_whole_numbers(rps):
+    request_pacer.configure({"ROE_ENABLED": True, "ROE_GLOBAL_MAX_RPS": rps})
+    assert request_pacer.windowed_rate(50) == 1
+    assert request_pacer.tool_delay_s() == pytest.approx(WINDOW_S / rps)
 
 
 def test_the_first_request_goes_at_once_and_a_quiet_gap_is_not_banked(fake_time):
@@ -201,7 +327,7 @@ def test_configure_sets_the_ceiling_and_every_caller_shares_one_clock(fake_time)
     with request_pacer.pacer():
         pass
     request_pacer.pacer().acquire()
-    assert now[0] == pytest.approx(101.0)
+    assert now[0] == pytest.approx(100.0 + WINDOW_S)
 
 
 def test_settings_configure_only_an_unconfigured_pacer():

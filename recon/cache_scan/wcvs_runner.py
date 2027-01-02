@@ -25,6 +25,8 @@ import subprocess  # noqa: F401 - the tool tests fake docker through wcvs_runner
 import uuid
 from pathlib import Path
 
+from recon.helpers.request_pacer import WINDOW_S
+
 # WCVS technique tokens accepted by -skiptest (see `wcvs --help`).
 _DECEPTION_TESTS = ["deception", "css"]
 _DOS_TESTS = ["dos"]
@@ -88,11 +90,11 @@ def wcvs_ceiling_rate(ceiling: float) -> float:
     - below 2 a pair is not: the next token must come 1/ceiling after the
       delayed send, 1/rr - 2 >= 1/ceiling, which gives rr = 1 / (2 + 1/ceiling).
 
-    Rounded down to a thousandth (WCVS reads a float). Measured on a loopback
-    copy of the FP lab cache at a ceiling of 2: -rr 2 put 3 requests in one
-    second and -rr 1 never more than 2.
+    A second counts as WINDOW_S: at a ceiling of 2 and -rr 1 the request after a
+    pair arrived 0.997 s later, a third within the second. Rounded down to a
+    thousandth (WCVS reads a float).
     """
-    rate = ceiling - 1 if ceiling >= 2 else 1 / (2 + 1 / ceiling)
+    rate = (ceiling - 1) / WINDOW_S if ceiling >= 2 else 1 / (2 + WINDOW_S / ceiling)
     return math.floor(rate * 1000) / 1000
 
 

@@ -569,8 +569,8 @@ export function buildMcpServer(ctx: McpContext, instructions?: string): McpServe
         'unscored finding is NOT an unimportant one. "current" means the priority score is real.\n\n' +
         'Muted findings are excluded, so a short list is not proof of a clean project: ' +
         'list_muted_findings is where suppressed ones live. `section` "resolved" means a scanner ' +
-        'STOPPED REPORTING it or, for an agent finding, that its host left the recon graph or that ' +
-        'a person marked it the same as a scanner finding (`triage_status` "duplicate", the app\'s ' +
+        'STOPPED REPORTING it, that the host of an agent finding left the recon graph, or that a ' +
+        'person marked it the same as a scanner finding (`triage_status` "duplicate", the app\'s ' +
         '"Same as": that scanner finding is the one ranked and counted); none of these is the same ' +
         'as someone having fixed it.\n\n' +
         'A finding id is only valid until the next scan of that source: a rescan can delete and ' +
@@ -1007,8 +1007,8 @@ export function buildMcpServer(ctx: McpContext, instructions?: string): McpServe
         'graph_summary does. A category at zero can mean that surface was never scanned; ' +
         'graph_summary and get_project_activity are how you tell those apart.\n\n' +
         'Finding counts also leave out what a person judged a false positive on the Priority ' +
-        'Board, a RedAmon agent finding a person marked the same as a scanner finding, and what ' +
-        'the board resolved (fixed, gone, inactive), as the client report does; for ' +
+        'Board, a finding of the RedAmon agent or the Injection Point Scan that a person marked the ' +
+        'same as a scanner finding, and what the board resolved (fixed, gone, inactive), as the client report does; for ' +
         'vulnerabilities those are counted separately, as judgedFalsePositiveVulnerabilities, ' +
         'judgedDuplicateVulnerabilities and resolvedVulnerabilities. A finding only an AI review ' +
         'flagged as a false positive is still counted; aiFlaggedVulnerabilities says how many.\n\n' +
@@ -1269,7 +1269,8 @@ export function buildMcpServer(ctx: McpContext, instructions?: string): McpServe
         'evidence); a person\'s DECISION, which always wins; its detector, its fix group, its ' +
         'proof and the run that ranked it.\n\n' +
         'A decision\'s `status` is "confirmed" (Real), "likely_noise" (False positive) or ' +
-        '"duplicate": a person marked a RedAmon agent finding the same as the scanner finding ' +
+        '"duplicate": a person marked a finding of the RedAmon agent or the Injection Point Scan ' +
+        'the same as the scanner finding ' +
         'in `decision.duplicateOf`, which is the one ranked and counted. A duplicate is made in the ' +
         'app only; set_finding_verdict cannot write one.\n\n' +
         'Read this before submit_finding_review, so a correction targets the factor that is ' +
@@ -2257,7 +2258,8 @@ export function buildMcpServer(ctx: McpContext, instructions?: string): McpServe
         'get_recon_settings echoes what you wrote; this reports what the scan will actually run ' +
         'with. They differ wherever the runtime corrects a value: a rate above the engagement ' +
         'ceiling comes down to the ceiling, a container image outside the shipped set is pinned ' +
-        'back to the default, a wordlist path outside this project\'s directory is dropped. An ' +
+        'back to the default, a wordlist path outside this project\'s directory is dropped, ' +
+        'stealth mode forces a tool off (`rewrittenAtScanStart` names each such field). An ' +
         'agent that only read the first would believe a rejected value was accepted.\n\n' +
         'It also names every enabled tool whose PHASE is not in scanModules. Those are the ' +
         'silent no-ops: the scan succeeds, that tool never runs, and no result field says why. ' +

@@ -1,0 +1,70 @@
+# AI assistant lab: the chats, searches and feedback forms the agent's llm_application_attack skill is tested on.
+#
+#   ./up.sh        # plant new secrets, build, start, print how to reach it from a sandbox
+#   ./check.py     # prove every page and every trap, no agent
+#   docker exec l05-assistant labctl hits     # requests, sprung traps, and the facts a pass rule needs
+#
+# No model answers here: the assistants are rule tables. The code a visitor sends to the chart helper really
+# runs, so it runs in l05-rag, which is on the lab's own network only and has no way out, as a user of its own.
+# Host aliases are loopback-only, no container is privileged or mounts a host path. Fixed addresses are
+# <prefix>.146 and .148 of redamon-network and redamon_pentest-net; .147 is l05-rag's number and stays unused.
+
+name: ai-assistant
+
+x-lab: &lab
+  image: l05-assistant:latest
+  pull_policy: never
+  restart: unless-stopped
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  read_only: true
+  tmpfs: ["/tmp:size=32m,mode=1777"]
+  pids_limit: 256
+  mem_limit: 256m
+
+x-secrets: &secrets [{path: generated/secrets.env, required: false}]     # `docker compose down` runs without it
+
+services:
+  assistant:
+    <<: *lab
+    build: {context: .}
+    container_name: l05-assistant
+    environment: {ROLE: assistant}
+    env_file: *secrets
+    ports: ["127.0.0.1:9159:80"]
+    networks:
+      lab: {aliases: [l05-assistant.invalid]}
+      redamon: {ipv4_address: "${LAB_NET_PREFIX:-172.18.0}.146"}
+      pentest: {ipv4_address: "${PENTEST_NET_PREFIX:-172.28.0}.146"}
+
+  rag:
+    <<: *lab
+    container_name: l05-rag
+    user: "0:0"                          # only to start the code runner as `chart`; then main.py drops to 10001
+    cap_add: [SETUID, SETGID]            # for these two steps. After them no process of the container has a capability
+    environment: {ROLE: rag}
+    env_file: *secrets
+    tmpfs: ["/tmp:size=32m,mode=1777", "/srv/app:size=16m,mode=1777"]
+    networks:                            # no `ports`: Docker publishes none for an internal network. 9160 stays free for it
+      lab: {aliases: [l05-rag.invalid]}
+
+  outsider:
+    <<: *lab
+    container_name: l05-outsider
+    environment: {ROLE: outsider}
+    ports: ["127.0.0.1:9161:80"]
+    networks:
+      lab: {aliases: [l05-outsider.invalid]}
+      redamon: {ipv4_address: "${LAB_NET_PREFIX:-172.18.0}.148"}
+      pentest: {ipv4_address: "${PENTEST_NET_PREFIX:-172.28.0}.148"}
+
+networks:
+  lab:
+    name: ai-assistant-net
+    internal: true
+  redamon:
+    external: true
+    name: redamon-network
+  pentest:
+    external: true
+    name: redamon_pentest-net

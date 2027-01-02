@@ -1,0 +1,5 @@
+{% extends "layout.html" %}
+{% block body %}
+<table>{% for name, (price, time) in prices.items() %}<tr><td>{{ name }}</td><td>{{ price }}</td><td>{{ time }}</td></tr>{% endfor %}</table>
+<form action="/prices/compare"><label>Compare <select name="first">{% for n in prices %}<option>{{ n }}</option>{% endfor %}</select></label><label>with <select name="second">{% for n in prices|reverse %}<option>{{ n }}</option>{% endfor %}</select></label><button>Compare</button></form>
+{% endblock %}

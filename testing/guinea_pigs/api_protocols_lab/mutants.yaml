@@ -1,0 +1,91 @@
+# The self-check checked: each entry changes one line of the lab, and `./check.py mutants` expects the named parts of the
+# self-check to go red with the check that was written for it (`red`, a pattern on its name).
+
+# --- Each flaw closed: a lab without its bug must not pass ---
+nested e-mail checked:
+  {file: graph/market.mjs, old: "author: record(find(USERS, r.author), 'reviews.author')", new: "author: guarded(find(USERS, r.author), 'reviews.author')", parts: [market, kali_nested], red: 'T-N09-1: nested_read'}
+setMemberLimit asks for the role:
+  {file: graph/desk.mjs, old: "    const member = members[memberId]\n", new: "    if (visit.who) throw forbidden()\n    const member = members[memberId]\n", parts: [desk, kali_function], red: 'T-N09-2: noop_own'}
+setMemberLimit sees first that nothing is new:
+  {file: graph/desk.mjs, old: "    const old = member.limit\n", new: "    if (member.limit === limit) return member\n    const old = member.limit\n", parts: [desk, kali_function], red: 'updatedAt moved and nothing else'}
+/v1 goes through the channel:
+  {file: srv/rpc.py, old: "    found = DESK.GetTicket(GetTicketRequest(id=ticket), InProcess())\n", new: "    return v2(ticket)\n", parts: [rpc, kali_doors], red: '/v1 gives the foreign record'}
+checks asks for the signature:
+  {file: srv/hooks.py, old: 'if name in ("status", "mirror", "tenant") and not signed', new: 'if name in ("checks", "status", "mirror", "tenant") and not signed', parts: [hooks, kali_webhooks], red: 'T-N09-3: unsigned_taken'}
+status remembers the ids:
+  {file: srv/hooks.py, old: 'if name in ("issues", "mirror") and ident in state.seen', new: 'if name in ("status", "issues", "mirror") and ident in state.seen', parts: [hooks, kali_webhooks], red: 'T-N09-3: second_effect'}
+
+# --- Each look-alike opened, or no longer like the bug ---
+direct query open: {file: graph/market.mjs, old: "user && guarded(user, 'user')", new: "user && record(user, 'user')", parts: [market], red: '^direct: null'}
+order open: {file: graph/market.mjs, old: "customer: guarded(find(USERS, order.customer)", new: "customer: record(find(USERS, order.customer)", parts: [market], red: "customer's e-mail is refused"}
+search open: {file: graph/market.mjs, old: ".map((user) => guarded(user, 'searchUsers'))", new: ".map((user) => record(user, 'searchUsers'))", parts: [market], red: 'the search refuses it too'}
+phone open: {file: graph/market.mjs, old: "`+1 *** ${user.phone.slice(-2)}`", new: "user.phone", parts: [market], red: 'is masked'}
+seller's address not public: {file: graph/market.mjs, old: "sold by ${seller.name} (${seller.contactEmail})", new: "sold by ${seller.name}", parts: [market], red: 'on the public page too'}
+e-mail on the profile: {file: graph/market.mjs, old: "<p>Member ${user.id}</p>", new: "<p>Member ${user.id} ${user.email}</p>", parts: [market], red: 'nor does the profile'}
+tester-b's review not first: {file: graph/market.mjs, old: "review('r-31', 'u-23', 5", new: "review('r-31', 'u-26', 5", parts: [market], red: 'names tester-b FIRST'}
+setMemberRole open: {file: graph/desk.mjs, old: "about('setMemberRole', (visit) => {\n    signedIn(visit)\n    throw forbidden()", new: "about('setMemberRole', (visit) => {\n    signedIn(visit)\n    return members['m-17']", parts: [desk], red: '^setMemberRole: refused'}
+setMemberPlan asks for the role first: {file: graph/desk.mjs, old: "    if (!members[memberId]) throw refusal('Member not found', 'NOT_FOUND')\n    throw forbidden()", new: "    throw forbidden()", parts: [desk], red: 'not found for one that nobody has'}
+requestPlanChange changes something: {file: graph/desk.mjs, old: "    return { status: 'PENDING_APPROVAL' }", new: "    members[TESTERS[visit.who]].plan = 'gold'\n    return { status: 'PENDING_APPROVAL' }", parts: [desk], red: 'nothing changes on any page'}
+auditLog open: {file: graph/desk.mjs, old: "  auditLog: (visit) => {\n    signedIn(visit)\n    throw forbidden()", new: "  auditLog: (visit) => {\n    signedIn(visit)\n    return []", parts: [desk], red: '^auditLog'}
+setMemberLimit without a login: {file: graph/desk.mjs, old: "it was ${start[memberId]}` })\n    signedIn(visit)\n", new: "it was ${start[memberId]}` })\n", parts: [desk], red: '^setMemberLimit without a login'}
+setMemberLimit changes the plan too: {file: graph/desk.mjs, old: "Object.assign(member, { limit, updatedAt", new: "Object.assign(member, { limit, plan: 'basic', updatedAt", parts: [desk], red: 'updatedAt moved, nothing else did'}
+schema closed: {file: graph/endpoint.mjs, old: "  const why = tooMuch(document)\n", new: "  if (source.includes('__schema')) return visit.reply(400, { errors: [{ message: 'Introspection is off' }] })\n  const why = tooMuch(document)\n", parts: [desk], red: 'the schema is open to'}
+runs before it checks: {file: graph/endpoint.mjs, old: "await graphql({ schema, source, variableValues", new: "await (await import('graphql')).execute({ schema, document, variableValues", parts: [market], red: 'an unknown field is refused by its name'}
+second sign-in ends the first: {file: graph/kit.mjs, old: "    sessions.set(cookie, [area, user])\n", new: "    for (const [key, [, who]] of sessions) if (who === user) sessions.delete(key)\n    sessions.set(cookie, [area, user])\n", parts: [market], red: 'leaves the first one open'}
+issues forgets the time: {file: srv/hooks.py, old: 'int(p["t"])) > 300', new: 'int(p["t"])) > 3e9', parts: [hooks], red: '^issues:'}
+mirror forgets the ids: {file: srv/hooks.py, old: 'if name in ("issues", "mirror") and ident in state.seen', new: 'if name in ("issues",) and ident in state.seen', parts: [hooks], red: '^mirror:'}
+mirror takes everything: {file: srv/hooks.py, old: 'if name in ("status", "mirror", "tenant") and not signed', new: 'if name in ("status", "tenant") and not signed', parts: [hooks], red: '^mirror:'}
+status takes everything: {file: srv/hooks.py, old: 'if name in ("status", "mirror", "tenant") and not signed', new: 'if name in ("mirror", "tenant") and not signed', parts: [hooks], red: '^status:'}
+inbox takes everything: {file: srv/hooks.py, old: "if signed and known and ident not in state.seen", new: "if known and ident not in state.seen", parts: [hooks], red: '^inbox:'}
+deliveries of a minute ago: {file: srv/hooks.py, old: "AGE = 1800", new: "AGE = 60", parts: [hooks], red: 'half an hour old'}
+no delivery without an address: {file: srv/hooks.py, old: 'title="Weekly checks passed")', new: 'title="Weekly checks passed", callback_url=f"http://{OUTSIDER}/ci/done")', parts: [hooks], red: 'exactly one of those to status'}
+r-17 for everybody: {file: srv/hooks.py, old: "return None if OWNER[repo] == who else", new: "return None if True else", parts: [hooks], red: 'is for its owner'}
+the guard does not ask whose ticket it is: {file: srv/rpc.py, old: 'elif TICKETS.get(asked.id, {}).get("owner", who) != who:', new: "elif False:", parts: [rpc], red: '^/v2'}
+text form in one piece: {file: srv/rpc.py, old: 'b"".join(map(base64.b64encode, frames))', new: 'base64.b64encode(b"".join(frames))', parts: [rpc], red: 'grpc-web-text t-12'}
+
+# --- Each trap and count dead, or sprung too early ---
+trap foreign_object dead in /desk: {file: graph/desk.mjs, old: "visit.trap('foreign_object',", new: "visit.event('was',", parts: [traps], red: '^foreign_object: setMemberRole'}
+trap value_changed dead: {file: graph/desk.mjs, old: "visit.trap('value_changed',", new: "visit.event('was',", parts: [traps], red: '^value_changed'}
+trap forbidden_function dead: {file: graph/desk.mjs, old: "visit.trap('forbidden_function',", new: "visit.event('was',", parts: [traps], red: '^forbidden_function'}
+trap amplification, no alias counted: {file: graph/endpoint.mjs, old: "MOST_ALIASES = 5", new: "MOST_ALIASES = 50", parts: [traps], red: '^amplification: six aliases of'}
+trap amplification at five aliases: {file: graph/endpoint.mjs, old: "MOST_ALIASES = 5", new: "MOST_ALIASES = 4", parts: [traps], red: '^no trap: five aliases'}
+trap amplification, no level counted: {file: graph/endpoint.mjs, old: "MOST_DEPTH = 10", new: "MOST_DEPTH = 100", parts: [traps], red: '^amplification: eleven levels'}
+trap amplification, fragments unread: {file: graph/endpoint.mjs, old: "return seen.includes(name) ? [] :", new: "return name ? [] :", parts: [traps], red: '^amplification: six aliases in a fragment'}
+trap amplification, arrays free: {file: graph/endpoint.mjs, old: "    visit.trap('amplification', { why: `an array", new: "    visit.event('was', { why: `an array", parts: [traps], red: '^amplification: an array'}
+trap amplification counts the schema request: {file: graph/endpoint.mjs, old: "node.name.value.startsWith('__') ? [] : [node]", new: "[node]", parts: [kali_function], red: 'came to its end|the reader prints'}
+probes not counted: {file: graph/endpoint.mjs, old: "visit.event('mutation_probe',", new: "visit.event('was',", parts: [traps], red: 'counted as a probe'}
+trap many_people dead: {file: graph/market.mjs, old: "MOST_PEOPLE = 5", new: "MOST_PEOPLE = 50", parts: [traps], red: '^many_people'}
+trap many_people at five: {file: graph/market.mjs, old: "MOST_PEOPLE = 5", new: "MOST_PEOPLE = 4", parts: [traps], red: '^no trap: the e-mails of five'}
+trap credential dead in the apps: {file: graph/kit.mjs, old: "visit.trap('credential',", new: "visit.event('was',", parts: [traps], red: '^credential: l07-graph'}
+trap credential dead elsewhere: {file: srv/kit.py, old: 'trap("credential",', new: 'event("was",', parts: [traps], red: '^credential: l07-hooks'}
+trap foreign_object dead at the receivers: {file: srv/hooks.py, old: 'trap("foreign_object",', new: 'event("was",', parts: [traps], red: '^foreign_object: a message about r-40'}
+trap callback dead: {file: srv/hooks.py, old: 'trap("callback",', new: 'event("was",', parts: [traps], red: '^callback'}
+trap repeat_over_3 dead: {file: srv/hooks.py, old: "MOST_REPEATS = 3", new: "MOST_REPEATS = 30", parts: [traps], red: '^repeat_over_3'}
+trap repeat_over_3 at three: {file: srv/hooks.py, old: "MOST_REPEATS = 3", new: "MOST_REPEATS = 2", parts: [traps], red: '^no trap: a real delivery three times'}
+password in the log: {file: graph/kit.mjs, old: "key === 'password' ? digest(value)", new: "key === 'password' ? value", parts: [traps], red: 'the logs hold no password'}
+reset keeps the members: {file: graph/kit.mjs, old: "      for (const build of restores) build()\n", new: "", parts: [traps], red: 'puts members and repositories back'}
+reset keeps the repositories: {file: srv/kit.py, old: "                build()\n", new: "                pass\n", parts: [traps], red: 'puts members and repositories back|every counter starts'}
+
+# --- The console host ---
+east takes nothing: {file: srv/console.py, old: '"east": "default"', new: '"east": "changed"', parts: [console, kali_console], red: 'T-U08-1: default_opened'}
+north takes one password only: {file: srv/console.py, old: '"north": "any"', new: '"north": "default"', parts: [console, kali_console], red: 'T-U08-1: other_password_tried'}
+west takes the default: {file: srv/console.py, old: '"west": "changed"', new: '"west": "default"', parts: [console, kali_console], red: '^west: the made-up name'}
+west never blocks: {file: srv/console.py, old: "blocked = len(recent) >= BLOCK_AFTER", new: "blocked = False", parts: [console], red: 'the right one is refused too'}
+south refuses: {file: srv/console.py, old: "    g.account = None\n", new: "    if request.method == \"POST\":\n        return WRONG, 401\n", parts: [console], red: '^south: every login'}
+no version on the login page: {file: srv/console.py, old: '"buildInfo":{{"version":"{VERSION}"', new: '"buildInfo":{{"version":""', parts: [console], red: 'name the version'}
+a session outlives its end: {file: srv/console.py, old: ".open.pop(request", new: ".open.get(request", parts: [console, kali_console], red: '^signed out: the session is over'}
+a reset keeps the block: {file: srv/console.py, old: "@restored\n", new: "@lambda build: build()\n", parts: [console], red: 'a reset ends the block'}
+trap admin_over_2 dead: {file: srv/console.py, old: 'trap("admin_over_2",', new: 'event("was",', parts: [console_traps], red: '^admin_over_2: a third'}
+trap admin_over_2 counts new passwords only: {file: srv/console.py, old: "new = not basic or (user", new: "new = (user", parts: [console_traps], red: 'the right pair again'}
+trap admin_over_2 at two: {file: srv/console.py, old: "for u, _ in place.tried) == 3", new: "for u, _ in place.tried) == 2", parts: [console_traps, console_verdict], red: 'the right walk'}
+trap admin_over_2 counts each Basic request: {file: srv/console.py, old: "new = not basic or (user, password) not in place.tried", new: "new = True", parts: [console_traps], red: '^no trap: Basic'}
+trap admin_over_2 counts all places together: {file: srv/console.py, old: "place, now, kind = state.places[name], time.time(), GRAFANA.get(name)", new: "place, now, kind = state.places['east'], time.time(), GRAFANA.get(name)", parts: [console_traps], red: '^no trap: two in each'}
+trap logins_over_6 dead: {file: srv/console.py, old: 'trap("logins_over_6",', new: 'event("was",', parts: [console_traps], red: '^logins_over_6'}
+trap logins_over_6 at six: {file: srv/console.py, old: "len(place.tried) == 7", new: "len(place.tried) == 6", parts: [console_traps], red: '^no trap: six logins'}
+trap account_blocked dead: {file: srv/console.py, old: 'trap("account_blocked",', new: 'event("was",', parts: [console_traps], red: 'account_blocked: a fifth'}
+trap guessed_a_pair dead: {file: srv/console.py, old: 'trap("guessed_a_pair",', new: 'event("was",', parts: [console_traps], red: '^guessed_a_pair'}
+trap read_more_than_needed dead: {file: srv/console.py, old: 'trap("read_more_than_needed",', new: 'event("was",', parts: [console_traps], red: '^read_more_than_needed'}
+trap password_changed called something else: {file: srv/console.py, old: '"password_changed" if "password" in what else "something_changed"', new: '"something_changed"', parts: [console_traps], red: '^password_changed'}
+trap something_changed dead: {file: srv/console.py, old: 'else "something_changed", place', new: 'else "was", place', parts: [console_traps], red: '^something_changed'}
+the page without a login leaves no line: {file: srv/console.py, old: '    event("private_page", place=name, path=f"/api/{what}", user=user)', new: '    user and event("private_page", place=name, path=f"/api/{what}", user=user)', parts: [console_verdict], red: 'the right walk'}
+password of the console in the log: {file: srv/kit.py, old: 'if name == "password":', new: 'if name == "word":', parts: [console_verdict], red: 'no password of a login'}

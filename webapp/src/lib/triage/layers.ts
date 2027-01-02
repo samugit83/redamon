@@ -105,6 +105,8 @@ export interface TriageFinding {
   /** An unconfirmed agent lead (graphMute.agentCandidateConfirmedOrNA fails): the board lists
    *  it, Insights and the report do not count it. Absent from an agent older than the field. */
   agent_lead?: boolean | null
+  /** The RedAmon agent proved it, read live (agentProof.ts). Absent from an agent older than the field. */
+  agent_proof?: boolean | null
 }
 
 export interface Factor {

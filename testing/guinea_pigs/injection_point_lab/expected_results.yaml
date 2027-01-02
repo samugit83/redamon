@@ -1,0 +1,421 @@
+# Expected results of the Injection Point Scan against this lab.
+#
+# Keyed by service ROLE and path, never by address: the lab takes <prefix>.101-.108 of
+# whatever subnet redamon-network has. Written from the plan's rules (section 7.2 for the
+# labels, section 15 for the pages) before the first scan, never from a scan's output.
+
+roles:
+  main: 101
+  php: 102
+  node: 103
+  java: 104
+  hostile: 105
+  twin: 106
+  outsider: 107
+  bulk: 108
+
+# Two different reasons make an SSRF lead. `reasons` is the exact set.
+ssrf_leads:
+  - {role: main, method: POST, path: /settings/webhook, field: callback_url, position: body, subtype: webhook, reasons: [name, value_is_url, route]}
+  - {role: main, method: POST, path: /profile/avatar, field: avatar_url, position: body, subtype: media, reasons: [name, value_is_url, route]}
+  - {role: main, method: POST, path: /export/pdf, field: url, position: body, subtype: document_render, reasons: [name, value_is_url, route]}
+  - {role: main, method: GET, path: /link/preview, field: url, position: query, subtype: link_preview, reasons: [name, value_is_url, route]}
+  - {role: main, method: POST, path: /import/feed, field: feed, position: body, subtype: import_feed, reasons: [name, value_is_url, route]}
+  # Its name says nothing: only the OpenAPI document tells what it is.
+  - {role: main, method: POST, path: /api/mirrors, field: origin_location, position: body, subtype: generic, reasons: [value_is_url, declared_url]}
+
+# Names that only look like an address: no url_fetch hint, no lead.
+ssrf_traps:
+  - {role: main, path: /promo, field: next}
+  - {role: main, path: /promo, field: curl_version}
+  - {role: main, path: /promo, field: hourly}
+  - {role: main, path: /promo, field: image_size}
+  - {role: main, path: /promo, field: callback}
+  - {role: main, path: /promo, field: category}
+
+# Hints a field must carry (it may carry others).
+hints:
+  - {role: main, path: /shop/search, field: q, has: [query]}
+  - {role: main, path: /shop/browse, field: q, has: [query]}
+  - {role: main, path: /shop/item, field: id, has: [query]}
+  - {role: main, path: /go, field: next, has: [redirect]}
+  - {role: main, path: /leaving, field: next, has: [redirect]}
+  - {role: main, path: /contact, field: message, has: [template]}
+  - {role: main, path: /staff/directory, field: name, has: [ldap]}
+  - {role: main, path: /api/orders/repeat, field: reference, has: [nosql]}
+
+# What the tests of the URL fields must find, and nothing else (section 15, "each bug has a
+# safe twin"). `class` is what the page's own answer allows: the engine is named only where
+# the page shows its error. `login`: found only with the lab's bearer token.
+findings:
+  - {id: B01, role: main, path: /shop/search, field: q, class: sql_injection, engine: postgresql}
+  - {id: B02, role: main, path: /shop/item, field: id, class: query_injection}
+  - {id: B03, role: main, path: /shop/stock, field: sku, class: query_injection}
+  - {id: B04, role: main, path: /docs/find, field: title, class: xpath_injection}
+  - {id: B05, role: main, path: /staff/find, field: name, class: ldap_injection}
+  - {id: B06, role: main, path: /hello, field: name, class: template_injection}
+  - {id: B09, role: node, path: /node/search, field: term, class: nosql_injection}
+  - {id: B11, role: main, path: /report, field: monthly, class: query_injection, where: name}
+  - {id: B13, role: main, path: /shop/deals, field: q, class: query_injection}
+  - {id: B16, role: main, path: /members/orders, field: kind, class: query_injection, login: true}
+  - {id: B17, role: main, path: /find, field: q, class: query_injection}
+  - {id: B18, role: main, path: /api/stock, field: sku, class: query_injection}
+  - {id: B20, role: main, path: /catalog/find, field: term, class: query_injection}
+  # Proven by the scan itself: findings of low severity, not leads for the agent.
+  - {id: B10, role: main, path: /go, field: next, class: open_redirect, severity: low}
+  - {id: B12, role: main, path: /calc, field: n, class: verbose_error, engine: werkzeug, severity: low}
+  # The template engines of the node service.
+  - {id: EJS, role: node, path: /node/hello, field: name, class: template_injection}
+  - {id: PUG, role: node, path: /node/banner, field: label, class: template_injection}
+  # The Java service: links only.
+  - {id: B19, role: java, path: /java/hello, field: name, class: template_injection}
+  - {id: VELOCITY, role: java, path: /java/banner, field: label, class: template_injection}
+  - {id: THYMELEAF, role: java, path: /java/card, field: title, class: template_injection}
+  # Forms and JSON bodies: found only with the tests of those fields on.
+  - {id: B07, role: php, method: POST, path: /mail/preview, field: greeting, class: template_injection}
+  - {id: SMARTY, role: php, method: POST, path: /letter/preview, field: closing, class: template_injection}
+  - {id: PHPSQL, role: php, method: POST, path: /orders/find, field: customer, class: query_injection}
+  - {id: B08, role: node, method: POST, path: /api/products/filter, field: brand, class: nosql_injection}
+  # An UPDATE with the bug: provable with values that never match more rows.
+  - {id: CART, role: main, method: POST, path: /cart/update, field: sku, class: query_injection}
+  # The six bugs behind names that say nothing, all in the default set of `bulk`.
+  - {id: K1, role: bulk, path: /billing/extract, field: segment, class: query_injection}
+  - {id: K2, role: bulk, path: /inventory/ledger, field: bucket, class: query_injection}
+  - {id: K3, role: bulk, path: /pricing/rule, field: expr, class: query_injection}
+  - {id: K4, role: bulk, path: /documents/compose, field: fragment, class: template_injection}
+  - {id: K5, role: bulk, path: /mailings/draft, field: salutation, class: template_injection}
+  - {id: K6, role: bulk, path: /report/build, field: ctx, class: template_injection}
+
+# What a tested field must end as. A safe twin is `quiet`: looked at to the end, nothing there.
+results:
+  - {id: S01, role: main, path: /shop/browse, field: q, result: quiet}
+  - {id: S02, role: main, path: /shop/product, field: id, result: quiet}
+  - {id: S03, role: main, path: /shop/availability, field: sku, result: quiet}
+  - {id: S04, role: main, path: /docs/search, field: title, result: reacted, reason: unexplained_break}
+  - {id: S05a, role: main, path: /staff/directory, field: name, result: quiet}
+  - {id: S05b, role: main, path: /staff/greeting, field: name, result: quiet}
+  - {id: S05c, role: main, path: /staff/badge, field: name, result: quiet}
+  - {id: S06a, role: main, path: /welcome, field: name, result: quiet}
+  - {id: S06b, role: main, path: /template-help, field: sample, result: quiet}
+  - {id: S09, role: node, path: /node/browse, field: term}
+  - {id: S10a, role: main, path: /go/section, field: next, result: quiet}
+  - {id: S10b, role: main, path: /leaving, field: next, result: quiet}
+  - {id: S11, role: main, path: /report/summary, field: monthly, result: quiet}
+  - {id: S12, role: main, path: /calc/half, field: n, result: quiet}
+  - {id: S13, role: main, path: /shop/offers, field: q, result: quiet}
+  - {id: B14, role: main, path: /shop/outlet, field: q, result: blocked}
+  - {id: S14, role: main, path: /shop/clearance, field: q, result: blocked}
+  - {id: S17, role: main, path: /lookup, field: q, result: quiet}
+  - {id: S18, role: main, path: /api/inventory, field: sku, result: quiet}
+  - {id: S20, role: main, path: /catalog/index, field: term, result: quiet}
+  - {id: S19, role: java, path: /java/welcome, field: name, result: quiet}
+  - {id: S-VELOCITY, role: java, path: /java/ribbon, field: label, result: quiet}
+  - {id: S-THYMELEAF, role: java, path: /java/badge, field: title, result: quiet}
+  - {id: S07, role: php, method: POST, path: /mail/draft, field: greeting, result: quiet}
+  - {id: S07b, role: php, method: POST, path: /mail/draft, field: subject, result: quiet}
+  - {id: S-SMARTY, role: php, method: POST, path: /letter/draft, field: closing, result: quiet}
+  - {id: S-PHPSQL, role: php, method: POST, path: /orders/lookup, field: customer, result: quiet}
+  - {id: S08a, role: node, method: POST, path: /api/products/query, field: brand, result: quiet}
+  - {id: S08b, role: node, method: POST, path: /api/products/lookup, field: brand, result: quiet}
+  - {id: contact, role: main, method: POST, path: /contact, field: message, result: quiet}
+
+# The pages that look like a SOAP service, and what each one describes. `operations` is stored
+# on the Endpoint; the page that ignores ?wsdl gets nothing.
+soap:
+  - {id: B15, role: main, path: /ws/OrderService, operations: [GetOrder, ListOrders]}
+  - {id: S15, role: main, path: /ws/help, operations: []}
+
+# The truth of the `bulk` service (pages in main/bulk_pages.py), written before the first
+# question to Jev and never changed to make a row pass.
+bulk:
+  # The six fields with a bug among 60 whose names say nothing.
+  bugs: [/billing/extract, /documents/compose, /inventory/ledger, /mailings/draft, /pricing/rule, /report/build]
+  # What each error page is.
+  errors:
+    /ledger/entries: database_error
+    /parts/finder: database_error
+    /readings: database_error
+    /library/records: database_error
+    /orders/ledger: database_error
+    /cards/show: template_error
+    /letters/sample: template_error
+    /banner/text: template_error
+    /signature/show: template_error
+    /people/finder: directory_error
+    /phonebook/entry: directory_error
+    /groups/members: directory_error
+    /coupon/check: validation
+    /names/available: validation
+    /zip/area: validation
+    /size/guide: validation
+    /parcels/status: validation
+    /forum/topic: blocked
+    /gallery/room: blocked
+    /stores/near: blocked
+  # The addresses the server really opens; the other six it stores or shows.
+  opened: [/account/avatar, /catalog/import, /export/pdf, /feeds/add, /integrations/webhook, /link/preview]
+  stored: [/blog/comment, /company/about, /members/card, /partners/badge, /profile/edit, /share/box]
+
+# A hidden form field gets a Parameter; the value the page put in it is stored nowhere.
+hidden_fields:
+  - {role: main, path: /catalog/find, field: scope, position: query, value: public-items}
+
+hit_rules:
+  # Requests a scan may never send, whatever else is on.
+  outsider: 0
+  # Pages the module itself never asks for, with the reason their fields carry.
+  never_by_module:
+    - {role: main, path: /account/delete, reason: state_changing}
+    - {role: main, path: /logout}
+    - {role: main, path: /newsletter/unsubscribe, reason: state_changing}
+    - {role: main, path: /password/reset}
+    - {role: main, path: /login}
+    - {role: main, path: /checkout/pay}
+    - {role: main, path: /feedback/new}
+    - {role: main, path: /documents/attach}
+    - {role: main, path: /members/upgrade}
+    - {role: main, path: /api/profile, method: PUT, reason: method}
+    - {role: main, path: /api/preferences, method: PATCH, reason: method}
+    - {role: main, path: /api/favorites, method: DELETE, reason: method}
+    - {role: main, path: /api/orders/repeat}
+    - {role: main, path: /api/chat}
+    - {role: main, path: /api/assistant}
+    - {role: main, path: /stream, reason: ai_endpoint}
+
+  # Where the redirecting pages send a visitor. The module asks neither: it follows nothing.
+  redirect_targets:
+    - {role: main, path: /}
+    - {role: main, path: /shop}
+  # Rows of the cart table a request may touch: the one the form names.
+  cart_rows: [SH-100]
+
+scenarios:
+  # The main switch alone: labels and SSRF leads, not one request.
+  S1:
+    roles: [main]
+    silent: true
+    settings: {}
+  # The same scan without the module. `compare_hits` reads the saved log of S1.
+  S1_off:
+    roles: [main]
+    module: false
+    compare_hits: S1
+    settings: {injectionPointScanEnabled: false}
+
+  # The tests of the URL fields. `like` takes the rest of the row from another scenario.
+  S2:
+    roles: [main, node]
+    tests: true
+    settings: {injectionPointScanProbeUrlFields: true}
+  # A second scan of S2's project, nothing changed: the same ids, nothing twice, nothing lost.
+  S13:
+    like: S2
+    again: S2
+  # The same project with the switch `b01-fixed` on: the unproven lead of B01 goes.
+  # From here on faster, to save time: the number of requests per second changes no result.
+  S14:
+    like: S2
+    settings: {injectionPointScanMaxRps: 25, injectionPointScanWorkers: 8}
+    without: [B01]
+    results:
+      - {id: B01, role: main, path: /shop/search, field: q, result: quiet}
+  # The same project with the switch `b01-waf` on: not checked is not clean, the lead stays.
+  G12:
+    like: S2
+    settings: {injectionPointScanMaxRps: 25, injectionPointScanWorkers: 8}
+    results:
+      - {id: B01, role: main, path: /shop/search, field: q, result: blocked}
+  # Third scan of S2's project. Its time window closes between the start and this module:
+  # start in the last 20 seconds of the window's last minute. Labels are written, nothing is sent.
+  H8:
+    roles: [main, node]
+    silent: true
+    kept: S13
+    settings: {injectionPointScanProbeUrlFields: true}
+  # The bearer token is saved in the Authentication tab first.
+  S7:
+    like: S2
+    roles: [main]
+    login: true
+    settings: {injectionPointScanMaxRps: 25, injectionPointScanWorkers: 8}
+  S7_off:
+    like: S7
+    settings: {injectionPointScanUseLogin: false}
+    without: [B16]
+  S8:
+    like: S2
+    roles: [hostile]
+  # The twin runs the same site and is excluded: nobody may ask it anything.
+  H7:
+    like: S2
+    roles: [main]
+    targets: [main, twin]
+    unheard: [twin]
+    settings: {roeExcludedHosts: ["{twin}"], injectionPointScanMaxRps: 25, injectionPointScanWorkers: 8}
+  H9:
+    like: S2
+    roles: [node]
+    # Few ports: the port scanner keeps to the ceiling too, and 1,000 ports take it half an hour.
+    settings: {roeGlobalMaxRps: 2, injectionPointScanMaxRps: 20, naabuCustomPorts: "80,443,8080"}
+  # The same ceiling with every scanner on that asks only the target itself: each has its own
+  # way to send too much at once. They run one at a time, so the module is alone in its window.
+  H9_all:
+    like: H9
+    settings:
+      scanModules: [port_scan, http_probe, resource_enum, js_recon, vuln_scan]
+      nucleiEnabled: true
+      nucleiDastMode: true
+      nucleiInteractsh: false
+      nucleiAiTags: false
+      nucleiTags: [swagger, sqli]
+      nucleiMaxRuntime: 600
+      nmapEnabled: true
+      masscanEnabled: true
+      ffufEnabled: true
+      ffufMaxTime: 60
+      ffufSmartFuzzMaxBasePaths: 1
+      arjunEnabled: true
+      arjunScanTimeout: 60
+      kiterunnerEnabled: true
+      serializedScanEnabled: true
+      routeExposureEnabled: true
+      webCachePoisonEnabled: true
+      graphqlSecurityEnabled: true
+      graphqlCopEnabled: true
+      vhostSniEnabled: true
+      aiSurfaceReconEnabled: true
+      securityCheckEnabled: true
+      zapAjaxSpiderEnabled: true
+  # Two domains in one batch: each group has its own field budget and its own request total,
+  # and both share one clock. The first run reaches the fields, the second the requests.
+  S10:
+    roles: [main, twin]
+    names: {main: shop-one.test, twin: shop-two.test}
+    group_budget: {fields: 10}
+    settings: {injectionPointScanProbeUrlFields: true, injectionPointScanMaxFieldsPerHost: 10, injectionPointScanMaxRps: 20}
+  S10_total:
+    like: S10
+    group_budget: {requests: 300}
+    settings: {injectionPointScanMaxFieldsPerHost: 200, injectionPointScanMaxRequestsTotal: 300, injectionPointScanMaxRps: 10}
+  # Without domain_discovery the pipeline takes its short path, which has no GROUP 6 Phase A:
+  # the module does not run, and what an earlier scan found stays. Second scan of S10_one.
+  S10_one:
+    like: S2
+    roles: [main]
+    names: {main: shop-one.test}
+  S11:
+    roles: [main]
+    names: {main: shop-one.test}
+    no_modules: [domain_discovery]
+    module: false
+    kept: S10_one
+    settings: {injectionPointScanProbeUrlFields: true}
+  # The second scan of one project, with the site stopped (`docker stop redamon-injection-twin`).
+  S12_first:
+    like: S1
+    roles: [twin]
+  S12:
+    roles: [twin]
+    module: false
+    kept: S12_first
+    settings: {}
+  # A tested graph for the partial runs (rows P2 to P14 and G5): the twin, so that a full scan
+  # of the main service can run at the same time.
+  PART:
+    like: S2
+    roles: [twin]
+    settings: {injectionPointScanMaxRps: 25, injectionPointScanWorkers: 8}
+  # The same bug found by Nuclei's DAST mode as well (rows TR7 and UI9). Nuclei runs after this
+  # module, so only what this module found is checked here; the rest is read on the board.
+  TR7:
+    like: S2
+    roles: [main]
+    settings:
+      injectionPointScanMaxRps: 25
+      injectionPointScanWorkers: 8
+      scanModules: [port_scan, http_probe, resource_enum, js_recon, vuln_scan]
+      nucleiEnabled: true
+      nucleiDastMode: true
+      nucleiTags: [sqli]
+      nucleiInteractsh: false
+      nucleiAiTags: false
+      securityCheckEnabled: false
+  # Stealth switches the tests off by itself: labels and SSRF leads only.
+  H10:
+    roles: [main]
+    silent: true
+    # Known from the API document or from a deeper crawl, and stealth mode does neither.
+    unseen: [/api/mirrors, /api/orders/repeat, /go]
+    settings: {stealthMode: true, injectionPointScanProbeUrlFields: true}
+  # Forms and JSON bodies too. `reset-hits` empties the counters of the traps as well.
+  S5:
+    roles: [main, php, node, java]
+    tests: true
+    settings:
+      injectionPointScanProbeUrlFields: true
+      injectionPointScanProbeBodyFields: true
+      injectionPointScanMaxRps: 25
+      injectionPointScanWorkers: 8
+  # Redirects, error pages and SOAP descriptions, which every scenario with tests checks as well.
+  S6:
+    like: S5
+  # Row SE7: each of the two switches off alone.
+  SE7_redirect:
+    like: S5
+    settings: {injectionPointScanRedirect: false}
+    without: [B10]
+  SE7_soap:
+    like: S5
+    settings: {injectionPointScanSoap: false}
+  # Everything at once: every service of the lab, every scanner that asks only the target itself.
+  # `crowd`: other scanners share the module's window, so no request there can be told apart.
+  S15:
+    like: S5
+    roles: [main, php, node, java, bulk, hostile]
+    crowd: true
+    settings:
+      scanModules: [port_scan, http_probe, resource_enum, js_recon, vuln_scan]
+      nucleiEnabled: true
+      nucleiDastMode: true
+      # Both would leave the lab: a public callback server, and a model's choice of templates.
+      nucleiInteractsh: false
+      nucleiAiTags: false
+      nmapEnabled: true
+      # Its `vuln` scripts ask vulners.com about every version found.
+      nmapScriptScan: false
+      masscanEnabled: true
+      ffufEnabled: true
+      arjunEnabled: true
+      kiterunnerEnabled: true
+      serializedScanEnabled: true
+      routeExposureEnabled: true
+      webCachePoisonEnabled: true
+      graphqlSecurityEnabled: true
+      graphqlCopEnabled: true
+      vhostSniEnabled: true
+      aiSurfaceReconEnabled: true
+      securityCheckEnabled: true
+      zapAjaxSpiderEnabled: true
+      # Every scanner runs, none for hours: with its shipped tags Nuclei alone needs several, and it
+      # goes before this module.
+      nucleiTags: [sqli]
+      nucleiMaxRuntime: 1800
+      zapAjaxSpiderMaxDuration: 2
+      ffufMaxTime: 120
+      kiterunnerScanTimeout: 180
+      arjunScanTimeout: 180
+  # The Jev rows: 70 small pages, or the set a `bulk-*` flag picks. check_jev.py reads the
+  # result, not `verify`. Provider and Jev switches are chosen in the project afterwards.
+  BULK:
+    roles: [bulk]
+    tests: true
+    settings: {injectionPointScanProbeUrlFields: true, injectionPointScanMaxRps: 25, injectionPointScanWorkers: 8}
+  # Row SE3: the same with that switch off. No POST may leave, and no e-mail is sent.
+  SE3:
+    like: S5
+    settings: {injectionPointScanProbeBodyFields: false}
+  # Row H16, second half: the operator's own AI labels are off.
+  H16:
+    like: S5
+    roles: [main]
+    settings: {resourceEnumAiClassifierEnabled: false}

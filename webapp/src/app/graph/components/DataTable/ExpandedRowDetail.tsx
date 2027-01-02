@@ -7,6 +7,7 @@ import { renderPropertyValue } from '../../utils/renderPropertyValue'
 import { getNodeUrl, getUrlForTypeName, HIDDEN_KEYS } from '../../utils'
 import type { TableRow } from '../../hooks/useTableData'
 import { endpointExposureFields, isRouteExposureFinding, routeExposureDisplayFields } from '@/lib/routeExposureDisplay'
+import { injectionPointDisplayFields, isInjectionPointFinding, parameterInjectionFields } from '@/lib/injectionPointDisplay'
 import styles from './ExpandedRowDetail.module.css'
 
 interface ExpandedRowDetailProps {
@@ -54,6 +55,14 @@ export const ExpandedRowDetail = memo(function ExpandedRowDetail({ row }: Expand
     return row.node.type === 'Endpoint' ? endpointExposureFields(props) : []
   }, [row])
 
+  const injectionPoint = useMemo(() => {
+    const props = row.node.properties
+    if (isInjectionPointFinding(row.node.type, props)) {
+      return injectionPointDisplayFields(props, row.connectionsIn.some(c => c.relationType === 'CONFIRMS'))
+    }
+    return row.node.type === 'Parameter' ? parameterInjectionFields(props) : []
+  }, [row])
+
   const renderConnName = (nodeType: string, nodeName: string) => {
     const url = getUrlForTypeName(nodeType, nodeName)
     return url
@@ -71,6 +80,20 @@ export const ExpandedRowDetail = memo(function ExpandedRowDetail({ row }: Expand
             <h4 className={styles.sectionTitle}>Route exposure</h4>
             <div className={styles.propsGrid}>
               {routeExposure.map(({ label, value }) => (
+                <div key={label} className={styles.propRow}>
+                  <span className={styles.propKey}>{label}</span>
+                  <span className={styles.propValue}>{value}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {injectionPoint.length > 0 && (
+          <div className={styles.section} data-testid="injection-point-detail">
+            <h4 className={styles.sectionTitle}>Injection point</h4>
+            <div className={styles.propsGrid}>
+              {injectionPoint.map(({ label, value }) => (
                 <div key={label} className={styles.propRow}>
                   <span className={styles.propKey}>{label}</span>
                   <span className={styles.propValue}>{value}</span>

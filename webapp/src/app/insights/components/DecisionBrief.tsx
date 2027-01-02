@@ -13,6 +13,10 @@ function tierSplit(rt: InsightsSummary['reportableTiers']): string {
   return TIERS.filter(t => rt[t] > 0).map(t => `${fmt(rt[t])} ${TIER_NAME[t]}`).join(', ')
 }
 
+function readyForReport(n: number): string {
+  return `${fmt(n)} ${n === 1 ? 'finding is' : 'findings are'} ready for the report`
+}
+
 /**
  * What is proven, what needs validation, and the next step. Never an all-clear:
  * zero reportable findings on a project nobody triaged means nobody looked.
@@ -30,11 +34,19 @@ export function DecisionBrief({ s, sourceUnreachable }: { s: InsightsSummary; so
   if (!s.triaged) {
     return (
       <div className={cx('brief', 'calm')} role="region" aria-label="Decision brief">
-        <h2>Nothing here has been triaged yet</h2>
-        <p>
-          {fmt(s.total)} findings are counted, but no Priority Board run has scored them, so none can be called proven by a run
-          and none can be called noise. <b>Zero reportable findings is not an all-clear.</b>
-        </p>
+        <h2>{d.reportable ? `${readyForReport(d.reportable)}; nothing has been triaged yet` : 'Nothing here has been triaged yet'}</h2>
+        {d.reportable ? (
+          <p>
+            Each is proven by the RedAmon agent or confirmed by a person. No Priority Board run has scored
+            the {fmt(s.total)} counted findings, so none has an urgency yet and the other {fmt((s.total ?? 0) - d.reportable)} were
+            never checked for proof. <b>This is not the whole picture.</b>
+          </p>
+        ) : (
+          <p>
+            {fmt(s.total)} findings are counted, but no Priority Board run has scored them, so none can be called proven by a run
+            and none can be called noise. <b>Zero reportable findings is not an all-clear.</b>
+          </p>
+        )}
         <details>
           <summary><ArrowRight size={12} />Next steps</summary>
           <ol>
@@ -50,10 +62,10 @@ export function DecisionBrief({ s, sourceUnreachable }: { s: InsightsSummary; so
   const notRanked = s.sections?.[1] ?? null
   return (
     <div className={cx('brief')} role="region" aria-label="Decision brief">
-      <h2>{d.reportable ? `${fmt(d.reportable)} ${d.reportable === 1 ? 'finding is' : 'findings are'} ready for the report` : 'Nothing is proven yet'}</h2>
+      <h2>{d.reportable ? readyForReport(d.reportable) : 'Nothing is proven yet'}</h2>
       <p>
         {d.reportable ? (
-          <>{tierSplit(rt) ? <><b>{tierSplit(rt)}</b>: </> : null}each is proven by an exploit or a validator, or confirmed by a person. </>
+          <>{tierSplit(rt) ? <><b>{tierSplit(rt)}</b>: </> : null}each is proven by the RedAmon agent, an exploit or a validator, or confirmed by a person. </>
         ) : null}
         <b>{fmt(d.candidate)} candidates</b> still need validation
         {top ? <>; the most common gap is <b>“{top.blocker}”</b> ({fmt(top.count)})</> : null}.

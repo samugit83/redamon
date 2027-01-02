@@ -188,6 +188,16 @@ def group_key(finding: dict) -> str:
         # The same exposed path on several hosts is one deployment fix.
         return f"route:{kind}:{_slug(route_template(path), 100)}"[:MAX_KEY_LENGTH]
 
+    if source == "injection_point_scan":
+        # One page builds one query: five fields of a form are one code fix.
+        try:
+            parts = urlparse(str(finding.get("matched_at") or ""))
+            host, path = parts.hostname or "", parts.path
+        except ValueError:
+            host, path = "", ""
+        return (f"injection:{_slug(finding.get('type'))}:{_slug(host, 60)}:"
+                f"{_slug(route_template(path), 100)}")[:MAX_KEY_LENGTH]
+
     # Nothing matched: the finding is its own group, so it still gets a
     # remediation rather than silently sharing one with an unrelated finding.
     return f"finding:{_slug(finding_id, 150)}"[:MAX_KEY_LENGTH]

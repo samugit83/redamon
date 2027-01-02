@@ -4079,3 +4079,27 @@ describe('presets describe reverse DNS as the hostname mode runs it', () => {
     expect(line('shodanReverseDns')).toMatch(/forced off when Hostnames on target IPs is ip_only/)
   })
 })
+
+// ============================================================
+// Injection Point Scan: which presets label, which test
+// ============================================================
+
+describe('Injection Point Scan in the presets', () => {
+  const URL_TESTS = ['full-active-scan', 'full-maximum-scan', 'parameter-injection']
+  // Labels only. Many bounty programmes forbid automated tests.
+  const LABELS_ONLY = ['api-security', 'bug-bounty-deep', 'web-app-pentester']
+
+  test.each(RECON_PRESETS.map(p => [p.id, p] as const))('%s', (id, preset) => {
+    // Applied to a project that had every switch the other way round.
+    const tests = URL_TESTS.includes(id)
+    const before = {
+      injectionPointScanEnabled: !tests, injectionPointScanProbeUrlFields: !tests, injectionPointScanProbeBodyFields: true,
+    }
+    const after = applyPresetSettings(before, preset.parameters as Record<string, unknown>, {})
+    expect(after.injectionPointScanEnabled).toBe(tests || LABELS_ONLY.includes(id))
+    expect(after.injectionPointScanProbeUrlFields).toBe(tests)
+    // A preset never writes to a target.
+    expect(after.injectionPointScanProbeBodyFields).toBe(false)
+    expect(preset.parameters).not.toHaveProperty('injectionPointScanProbeBodyFields')
+  })
+})

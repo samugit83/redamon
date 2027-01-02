@@ -81,12 +81,31 @@ describe('the run chip', () => {
 
 describe('the decision brief', () => {
   test('never triaged: calm, and zero reportable is not an all-clear; the orchestrator step only when unreachable', () => {
-    const { rerender } = render(<DecisionBrief s={summary({ triaged: false })} sourceUnreachable={false} />)
+    const nothing = { triaged: false, disposition: { reportable: 0, candidate: 9, info: 1, excluded: 0 } }
+    const { rerender } = render(<DecisionBrief s={summary(nothing)} sourceUnreachable={false} />)
     expect(screen.getByText('Nothing here has been triaged yet')).toBeInTheDocument()
     expect(screen.getByText(/Zero reportable findings is not an all-clear/)).toBeInTheDocument()
     expect(screen.queryByText(/recon orchestrator/)).toBeNull()
-    rerender(<DecisionBrief s={summary({ triaged: false })} sourceUnreachable />)
+    rerender(<DecisionBrief s={summary(nothing)} sourceUnreachable />)
     expect(screen.getByText(/recon orchestrator/)).toBeInTheDocument()
+  })
+  test('never triaged, with findings the agent proved: they are ready, and the rest was never checked', () => {
+    const d = { reportable: 7, candidate: 9, info: 1, excluded: 0 }
+    render(<DecisionBrief s={summary({ triaged: false, disposition: d, total: 17 })} sourceUnreachable={false} />)
+    expect(screen.getByText('7 findings are ready for the report; nothing has been triaged yet')).toBeInTheDocument()
+    expect(screen.getByText(/This is not the whole picture/)).toBeInTheDocument()
+    expect(screen.queryByText(/Zero reportable/)).toBeNull()
+  })
+  test('the Reportable card: none proven, proven before a run, and ranked', () => {
+    const d = { reportable: 7, candidate: 9, info: 1, excluded: 0 }
+    const none = { T1: 0, T2: 0, T3: 0, T4: 0 }
+    const { rerender } = render(<DispositionCards s={summary({ disposition: { ...d, reportable: 0 }, reportableTiers: none })} onOpen={() => {}} />)
+    expect(screen.getByText('None proven yet')).toBeInTheDocument()
+    rerender(<DispositionCards s={summary({ disposition: d, reportableTiers: none })} onOpen={() => {}} />)
+    expect(screen.getByText('Not ranked yet')).toBeInTheDocument()
+    expect(screen.queryByText('None proven yet')).toBeNull()
+    rerender(<DispositionCards s={summary({ disposition: d, reportableTiers: { ...none, T1: 7 } })} onOpen={() => {}} />)
+    expect(screen.queryByText('Not ranked yet')).toBeNull()
   })
   test('triaged: what is proven, the top gap other than "not triaged yet", never an all-clear', () => {
     render(<DecisionBrief s={summary()} sourceUnreachable={false} />)

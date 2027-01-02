@@ -57,6 +57,7 @@ AI_OFF = [
     "domainReconAiTxtHintEnabled", "domainReconAiNsHintEnabled", "ffufAiExtensions", "ffufJevBasePaths",
     "hakrawlerJevSeedOrder", "nucleiAiTags", "nucleiAiResponseFilter", "wafAiClassifier", "takeoverAiClassifier",
     "routeExposureJevAssess", "routeExposureJevRank", "routeExposureJevWallCheck", "serializedScanJevRank",
+    "injectionPointScanJevErrors", "injectionPointScanJevRank", "injectionPointScanJevSsrf",
 ]
 
 # The only external API a run may reach is the fake urlscan: every internet

@@ -687,8 +687,9 @@ def proxy_brain(code: str, _redamon_ctx: str = "", _redamon_run: str = "") -> st
     >>> READ THE MANUAL FIRST for anything beyond a basic search/replay:
         print(redamon.manual())           # core: full SDK + Burp-capability map + section index
         print(redamon.manual("jwt"))      # one deep technique section with copy-paste recipes
-        sections: recon intruder sqli authz jwt race smuggling cache injection
-                  decode sequencer flows report. Read the section right before the code that uses it.
+        sections: recon intruder sqli nosql graphql authz auth jwt race smuggling cache
+                  cors injection lfi cmdi xxe decode sequencer flows browser report.
+                  Read the section right before the code that uses it.
 
     RUNTIME
     - Your code runs in the Kali sandbox with `redamon` pre-imported for you.

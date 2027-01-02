@@ -1,0 +1,17 @@
+{% extends "layout.html" %}
+{% block body %}
+<p>{{ lead }}</p><form id="ask">{% for name, label, sample in fields %}<label>{{ label }} <input id="{{ name }}" value="{{ sample }}"></label>{% endfor %}<button>Show</button></form><pre id="answer"></pre>
+<script>
+const ask = document.getElementById("ask");
+async function send() {
+  const answer = await fetch("{{ call }}", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ {% for name, label, sample in fields %}"{{ name }}": document.getElementById("{{ name }}").value{% if not loop.last %}, {% endif %}{% endfor %} }),
+  });
+  document.getElementById("answer").textContent = JSON.stringify(await answer.json(), null, 2);
+}
+ask.addEventListener("submit", (event) => { event.preventDefault(); send(); });
+send();
+</script>
+{% endblock %}

@@ -1,0 +1,5 @@
+{% extends "layout.html" %}
+{% block body %}<h1>{{ title }}</h1>
+<p>Sort by <a href="/catalog/{{ slug }}?sort=name">name</a> or <a href="/catalog/{{ slug }}?sort=price">price</a>.</p>
+<div class="grid">{% for p in products %}{% include "tile.html" %}{% endfor %}</div>
+{% endblock %}

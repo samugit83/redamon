@@ -30,6 +30,11 @@ tools:
     module: "recon.main_recon_modules.domain_recon"
     partial_recon_module: "subdomain_discovery"
     form_section: "SubdomainDiscoverySection"
+  api_protocol_attacks:
+    title: "API Protocol Attacks"
+    phase: standalone
+    traffic: active
+    form_section: "ApiProtocolSection"
   arjun:
     title: "Arjun"
     phase: resource_enum
@@ -60,6 +65,11 @@ tools:
     module: "recon.main_recon_modules.port_scan"
     partial_recon_module: "port_scanning"
     form_section: "NaabuSection"
+  business_logic:
+    title: "Business Logic"
+    phase: standalone
+    traffic: active
+    form_section: "BusinessLogicSection"
   capture_proxy:
     title: "Capture proxy"
     phase: standalone
@@ -76,6 +86,11 @@ tools:
     graph_writer: "update_graph_from_censys"
     partial_recon_module: "osint_enrichment"
     form_section: "OsintEnrichmentSection"
+  cloud_iam:
+    title: "Cloud IAM"
+    phase: standalone
+    traffic: active
+    form_section: "CloudIamSection"
   criminalip:
     title: "CriminalIP"
     phase: domain_discovery
@@ -86,6 +101,11 @@ tools:
     graph_writer: "update_graph_from_criminalip"
     partial_recon_module: "osint_enrichment"
     form_section: "OsintEnrichmentSection"
+  cross_origin_attacks:
+    title: "Cross-Origin Attacks"
+    phase: standalone
+    traffic: active
+    form_section: "CrossOriginAttacksSection"
   crtsh:
     title: "crt.sh"
     phase: domain_discovery
@@ -134,6 +154,11 @@ tools:
     phase: standalone
     traffic: none
     form_section: "RoeSection"
+  federated_identity:
+    title: "Federated identity"
+    phase: standalone
+    traffic: active
+    form_section: "FederatedIdentitySection"
   ffuf:
     title: "ffuf"
     phase: resource_enum
@@ -229,6 +254,16 @@ tools:
     phase: standalone
     traffic: active
     form_section: "BruteForceSection"
+  injection_point_scan:
+    title: "Injection Point Scan"
+    phase: vuln_scan
+    traffic: passive
+    enabled_key: "INJECTION_POINT_SCAN_ENABLED"
+    module: "recon.injection_points.scanner"
+    isolated_fn: "run_injection_point_scan_isolated"
+    graph_writer: "update_graph_from_injection_point_scan"
+    partial_recon_module: "injection_point_scanning"
+    form_section: "InjectionPointScanSection"
   ip_attribution:
     title: "IP attribution"
     phase: http_probe
@@ -286,6 +321,11 @@ tools:
     module: "recon.main_recon_modules.domain_recon"
     partial_recon_module: "subdomain_discovery"
     form_section: "SubdomainDiscoverySection"
+  llm_application_attack:
+    title: "AI Feature Attacks"
+    phase: standalone
+    traffic: active
+    form_section: "LlmApplicationAttackSection"
   logging:
     title: "Logging"
     phase: standalone
@@ -387,6 +427,11 @@ tools:
     module: "recon.main_recon_modules.resource_enum"
     partial_recon_module: "parameter_discovery"
     form_section: "ParamSpiderSection"
+  parser_differential:
+    title: "Parser Differentials"
+    phase: standalone
+    traffic: active
+    form_section: "ParserDifferentialSection"
   path_traversal:
     title: "Path traversal"
     phase: standalone
@@ -426,6 +471,11 @@ tools:
     module: "recon.main_recon_modules.domain_recon"
     partial_recon_module: "subdomain_discovery"
     form_section: "SubdomainDiscoverySection"
+  race_condition:
+    title: "Race Conditions"
+    phase: standalone
+    traffic: active
+    form_section: "RaceConditionSection"
   rce:
     title: "Remote code execution"
     phase: standalone
@@ -539,6 +589,11 @@ tools:
     phase: standalone
     traffic: none
     form_section: "TargetSection"
+  template_injection:
+    title: "Template Injection"
+    phase: standalone
+    traffic: active
+    form_section: "TemplateInjectionSection"
   tlsx:
     title: "tlsx"
     phase: http_probe
@@ -611,6 +666,11 @@ tools:
     image: "redamon-wcvs:latest"
     partial_recon_module: "cache_scanning"
     form_section: "WebCachePoisonSection"
+  web_cache_poisoning:
+    title: "Web Cache Poisoning"
+    phase: standalone
+    traffic: active
+    form_section: "WebCachePoisoningSection"
   whois:
     title: "WHOIS"
     phase: domain_discovery
@@ -640,6 +700,47 @@ tools:
     form_section: "OsintEnrichmentSection"
 
 fields:
+  cloudIamMutationEnabled:
+    tool: cloud_iam
+    runtime_key: null
+    unit: none
+    phase: standalone
+    traffic: active
+    roe_capped: false
+    mcp: settable
+    share: gate
+    roe_parse: tighten_only
+    roe_safe_value: false
+    group: attack
+    meaning: >-
+      Lets the agent create one harmless, unused object of its own in the
+      cloud account that the user named, and delete it again, to show that
+      changes really get through. It never raises the rights of an identity,
+      creates a key or a login, or passes a role. When off, the agent only
+      reads and simulates rights. Not used in stealth mode or when the
+      engagement forbids exploitation. A document that forbids changes in a
+      cloud account sets it to false.
+  crossOriginStateChangeEnabled:
+    tool: cross_origin_attacks
+    runtime_key: null
+    unit: none
+    phase: standalone
+    traffic: active
+    roe_capped: false
+    mcp: settable
+    share: gate
+    roe_parse: tighten_only
+    roe_safe_value: false
+    group: attack
+    meaning: >-
+      Lets the agent prove a forged cross-site request: a page that exists
+      only in its own browser changes one harmless text value of the
+      operator's own test account, and the old value is put back at once. When
+      off, the form is stopped inside the browser and the agent names a
+      suspicion. Payments, orders, deletions, messages, e-mail addresses and
+      passwords are never touched. Not used in stealth mode or when the
+      engagement forbids exploitation. A document that forbids changing data,
+      or allows reading only, sets it to false.
   openapiEnabled:
     tool: openapi_recon
     runtime_key: "OPENAPI_ENABLED"
@@ -1704,6 +1805,28 @@ fields:
     meaning: >-
       How long amass may run, in MINUTES rather than seconds. The name reads like
       every other timeout in the model and the unit does not match it.
+  apiProtocolStateChangeEnabled:
+    tool: api_protocol_attacks
+    runtime_key: null
+    unit: none
+    phase: standalone
+    traffic: active
+    roe_capped: false
+    mcp: settable
+    share: gate
+    roe_parse: tighten_only
+    roe_safe_value: false
+    group: attack
+    meaning: >-
+      Let the agent change one harmless value of its own test account through a
+      function that only administrators should have, send one webhook message
+      with an effect, or send a real delivery about its own object again. It
+      puts the value back. Off: the agent may still run such a function once
+      with the value that is already there. The value stays the same, but the
+      call is real and can leave a line in the history. It then sends no webhook
+      message that could start a build, a deployment, a payment, an order or an
+      e-mail. In stealth mode, or when the engagement forbids exploitation, it
+      does none of this.
   arjunChunkSize:
     tool: arjun
     runtime_key: "ARJUN_CHUNK_SIZE"
@@ -1913,7 +2036,8 @@ fields:
       Subset of BadDNS modules to run. Valid: cname, ns, mx, txt, spf, dmarc,
       wildcard, nsec, references, zonetransfer. (MTA-STS exists in baddns 2.1.0
       but is not CLI-addressable due to an upstream validator regex bug -- omit.)
-      Default: ["cname","ns","mx","txt","spf"]
+      Default: ["cname","ns","mx","txt","spf"]. Under an RoE rate ceiling cname, txt,
+      references and wildcard are left out: they ask a subdomain four times at once.
   baddnsNameservers:
     tool: baddns
     runtime_key: "BADDNS_NAMESERVERS"
@@ -2004,6 +2128,24 @@ fields:
       spoken first (it waits a fixed 3 seconds for that greeting), NOT a cap on
       the whole run. A port that does not answer in time gets no banner.
     form_section: "HttpxSection"
+  businessLogicStateChangeEnabled:
+    tool: business_logic
+    runtime_key: null
+    unit: none
+    phase: standalone
+    traffic: active
+    roe_capped: false
+    mcp: settable
+    share: gate
+    roe_parse: tighten_only
+    roe_safe_value: false
+    group: attack
+    meaning: >-
+      Whether the Business Logic skill may finish a checkout, payment, refund or
+      reward on the operator's own test order to prove impact. Off by default: the
+      agent then stops at the last number before the order and reports the rest as
+      suspected. Not used in stealth mode or when the engagement forbids
+      exploitation.
   captureProxyEnabled:
     tool: capture_proxy
     runtime_key: "CAPTURE_PROXY_ENABLED"
@@ -2514,8 +2656,8 @@ fields:
     mcp: settable
     group: intrusive
     meaning: >-
-      Only check for availability vulnerabilities (nmap scripts, nuclei) without
-      active testing.
+      Only check for availability vulnerabilities (versions, known CVEs, small
+      measurements) without an attack.
   dosConcurrentConnections:
     tool: dos
     runtime_key: null
@@ -2555,6 +2697,26 @@ fields:
     meaning: >-
       The longest one denial-of-service attempt may run, in seconds. It is only
       reachable at all when roeAllowDos permits the technique.
+  dosMessageAmplificationEnabled:
+    tool: dos
+    runtime_key: null
+    unit: none
+    phase: standalone
+    traffic: active
+    roe_capped: false
+    mcp: settable
+    share: gate
+    roe_parse: tighten_only
+    roe_safe_value: false
+    group: intrusive
+    meaning: >-
+      Lets the agent send at most five requests in a run through forms that mail
+      or text, only to an address the operator named as their own, to see
+      whether a limit is missing: e-mail, or SMS after a yes in the chat. The
+      first goes alone: if it brings several messages, it is the last. When off,
+      no message is sent through such a form. Needs roeAllowDos, and is not used
+      in stealth mode or when the engagement forbids exploitation. A document
+      that forbids message, mail or SMS tests sets it to false.
   engagementIdentityHeader:
     tool: engagement
     runtime_key: null
@@ -2590,6 +2752,24 @@ fields:
       granted or drop a ceiling a human put there. Every project created before
       this field existed reads as 'internal', so an old project with no ceiling is
       flagged rather than blocked.
+  federatedIdentityAccountChangesEnabled:
+    tool: federated_identity
+    runtime_key: null
+    unit: none
+    phase: standalone
+    traffic: active
+    roe_capped: false
+    mcp: settable
+    share: gate
+    roe_parse: tighten_only
+    roe_safe_value: false
+    group: attack
+    meaning: >-
+      Lets the agent register accounts on the target with addresses you own, and
+      link or unlink a sign-in provider on your test accounts. Needed for the
+      account squatting test and for the linking-flow check. It leaves accounts
+      behind that you must delete. When off, those tests are skipped and reported
+      as not tested.
   ffufAiExtensions:
     tool: ffuf
     runtime_key: "FFUF_AI_EXTENSIONS"
@@ -2629,7 +2809,9 @@ fields:
     group: not-tuning
     meaning: >-
       Learns what a 'not found' response looks like on this target before
-      filtering, which removes most soft-404 noise.
+      filtering, which removes most soft-404 noise. Under an RoE rate ceiling the same
+      questions are asked one at a time, which adds about 8 seconds per target at 2
+      requests per second.
   ffufCustomHeaders:
     tool: ffuf
     runtime_key: "FFUF_CUSTOM_HEADERS"
@@ -2767,6 +2949,7 @@ fields:
       How many ffuf operations run at once. The memory governor scales it down
       when the host is short of RAM, so the effective value can be below what is
       written here.
+      Under an RoE rate ceiling ffuf runs one target at a time.
   ffufRate:
     tool: ffuf
     runtime_key: "FFUF_RATE"
@@ -3448,7 +3631,9 @@ fields:
       whether the tool runs INSIDE its phase, and scanModules decides whether the
       phase runs at all. Setting one without the other is a silent no-op. Off in
       stealth mode: its image cannot leave out a single test, so its four
-      denial-of-service probes would run whatever their own switches say.
+      denial-of-service probes would run whatever their own switches say. Does not
+      run under an RoE rate ceiling (a non-zero roeGlobalMaxRps): it has no rate
+      option; its earlier findings are kept.
   graphqlCopForceScan:
     tool: graphql_cop
     runtime_key: "GRAPHQL_COP_FORCE_SCAN"
@@ -3980,6 +4165,9 @@ fields:
       How many hakrawler operations run at once. The memory governor scales it
       down when the host is short of RAM, so the effective value can be below what
       is written here.
+      Under an RoE rate ceiling (a non-zero roeGlobalMaxRps) hakrawler does not run
+      at all, in full and partial recon: it has no rate setting, so nothing can hold
+      it to the ceiling, and the run records a coverage gap.
   hakrawlerTimeout:
     tool: hakrawler
     runtime_key: "HAKRAWLER_TIMEOUT"
@@ -4603,6 +4791,324 @@ fields:
     group: identity
     meaning: >-
       The project's primary key. Row identity, not configuration.
+  injectionPointScanEnabled:
+    tool: injection_point_scan
+    runtime_key: "INJECTION_POINT_SCAN_ENABLED"
+    unit: none
+    phase: vuln_scan
+    traffic: passive
+    roe_capped: false
+    mcp: settable
+    group: attack
+    meaning: >-
+      Whether the Injection Point Scan runs. This switch alone sends no request: it
+      reads the input fields recon already found (links, forms with their hidden
+      fields, OpenAPI operations, JS bundles), labels what each one is probably used
+      for (injection_hints on the Parameter), and writes a Vulnerability under
+      source injection_point_scan for every field whose address the server may
+      fetch (SSRF). Such a lead needs two different reasons, stays severity info
+      with needs_agent_confirmation true, and is in no report until the agent's
+      ssrf skill proves it. It runs in GROUP 6 Phase A whenever http_probe found
+      live URLs, whatever scanModules says, and needs the fields resource_enum (and
+      js_recon, when on) found. Stealth mode keeps it on, because it is passive.
+  injectionPointScanLdap:
+    tool: injection_point_scan
+    runtime_key: "INJECTION_POINT_SCAN_LDAP"
+    unit: none
+    phase: vuln_scan
+    traffic: active
+    roe_capped: false
+    mcp: settable
+    group: attack
+    meaning: >-
+      Whether the tests look for LDAP injection, in the searches a site runs in a directory
+      such as Active Directory. On by default. Needs a test switch.
+  injectionPointScanMaxFieldsPerHost:
+    tool: injection_point_scan
+    runtime_key: "INJECTION_POINT_SCAN_MAX_FIELDS_PER_HOST"
+    unit: count
+    phase: vuln_scan
+    traffic: active
+    roe_capped: false
+    mcp: settable
+    bounds: { min: 10, max: 5000 }
+    group: attack
+    meaning: >-
+      The most fields tested on one host, per scope group of a Domain batch. Fields our rules
+      recognise go first; the rest are marked skipped (budget) and keep the leads an
+      earlier run found on them.
+  injectionPointScanMaxRequestsPerField:
+    tool: injection_point_scan
+    runtime_key: "INJECTION_POINT_SCAN_MAX_REQUESTS_PER_FIELD"
+    unit: count
+    phase: vuln_scan
+    traffic: active
+    roe_capped: false
+    mcp: settable
+    bounds: { min: 20, max: 400 }
+    group: attack
+    meaning: >-
+      The most test requests one field may take, its value and its name together. The few
+      requests that learn the page's normal answer come on top, once per page. A field that
+      does not react stops long before the limit; a field that reacts needs about 60 to 100.
+  injectionPointScanMaxRequestsTotal:
+    tool: injection_point_scan
+    runtime_key: "INJECTION_POINT_SCAN_MAX_REQUESTS_TOTAL"
+    unit: count
+    phase: vuln_scan
+    traffic: active
+    roe_capped: false
+    mcp: settable
+    bounds: { min: 100, max: 100000 }
+    group: attack
+    meaning: >-
+      The most requests of one run, per scope group of a Domain batch: a batch of three groups
+      can send three times this. When it is used up, the fields left are marked
+      skipped (budget) and keep the leads an earlier run found on them.
+  injectionPointScanMaxRps:
+    tool: injection_point_scan
+    runtime_key: "INJECTION_POINT_SCAN_MAX_RPS"
+    unit: rps
+    phase: vuln_scan
+    traffic: active
+    roe_capped: true
+    mcp: settable
+    bounds: { min: 1, max: 50 }
+    group: attack
+    meaning: >-
+      Requests per second the tests send across all hosts, shared by every worker. Under an
+      RoE rate ceiling every request also takes a slot on the ceiling's own clock, which
+      every in-process requester shares, and Phase A runs its scanners one at a time; with no
+      ceiling it runs at the same time as the other Phase A scanners (nuclei, cache
+      poisoning, GraphQL, route exposure), so the load on a target is the sum of their
+      rates.
+  injectionPointScanNosql:
+    tool: injection_point_scan
+    runtime_key: "INJECTION_POINT_SCAN_NOSQL"
+    unit: none
+    phase: vuln_scan
+    traffic: active
+    roe_capped: false
+    mcp: settable
+    group: attack
+    meaning: >-
+      Whether the tests look for NoSQL injection, mainly MongoDB: a value that turns into a
+      search operator. On by default. Needs a test switch.
+  injectionPointScanProbeBodyFields:
+    tool: injection_point_scan
+    runtime_key: "INJECTION_POINT_SCAN_PROBE_BODY_FIELDS"
+    unit: none
+    phase: vuln_scan
+    traffic: active
+    roe_capped: false
+    mcp: settable
+    share: gate
+    roe_parse: tighten_only
+    roe_safe_value: false
+    stealth: { set: false }
+    group: attack
+    meaning: >-
+      Whether the Injection Point Scan also tests form and JSON fields, with POST. This can
+      create records, send emails or start other actions on the target. Login, payment,
+      upload, multipart, anti-forgery-token, state-changing and recognised AI chat pages are
+      never tested; a chat page under an unknown name can be. A value that could match more
+      rows goes only to pages that only read (search, filter, find). Every page that
+      received a POST is listed in the Red Zone's Injection Points tab, sheet Form tests,
+      for the target's owner. A Rules of Engagement document can only turn it off, and on a
+      shared project turning it on needs Manage. Stealth mode forces it off. Off by default.
+      Needs injectionPointScanEnabled.
+  injectionPointScanProbeNames:
+    tool: injection_point_scan
+    runtime_key: "INJECTION_POINT_SCAN_PROBE_NAMES"
+    unit: none
+    phase: vuln_scan
+    traffic: active
+    roe_capped: false
+    mcp: settable
+    group: attack
+    meaning: >-
+      Whether the tests also change the field's name, not only its value: some sites build
+      the query from the names they receive. Without it a run sends fewer requests and
+      misses the fields where only the name is unsafe. On by default. Needs a test switch.
+  injectionPointScanProbeUrlFields:
+    tool: injection_point_scan
+    runtime_key: "INJECTION_POINT_SCAN_PROBE_URL_FIELDS"
+    unit: none
+    phase: vuln_scan
+    traffic: active
+    roe_capped: false
+    mcp: settable
+    stealth: { set: false }
+    group: attack
+    meaning: >-
+      Whether the Injection Point Scan also tests the fields it labelled, with GET only:
+      values in links, and forms that submit with GET. It compares the page a harmless value
+      gives with the page a breaking value gives, and writes a lead for SQL, XPath, LDAP,
+      template and NoSQL injection only when the difference repeats. Every request is a
+      normal page view with an unusual value, so it is visible in the target's logs. It
+      never sends a delay, a command or a value that reads data, and never requests logout,
+      delete or reset paths. A page that changes data on a GET under a name that does not say
+      so cannot be recognised. Stealth mode forces it off; the labels of the main switch stay.
+      Off by default. Needs injectionPointScanEnabled.
+  injectionPointScanQuery:
+    tool: injection_point_scan
+    runtime_key: "INJECTION_POINT_SCAN_QUERY"
+    unit: none
+    phase: vuln_scan
+    traffic: active
+    roe_capped: false
+    mcp: settable
+    group: attack
+    meaning: >-
+      Whether the tests look for SQL and XPath injection. Both react to the same values, so
+      one switch covers both. On by default. Needs a test switch.
+  injectionPointScanRedirect:
+    tool: injection_point_scan
+    runtime_key: "INJECTION_POINT_SCAN_REDIRECT"
+    unit: none
+    phase: vuln_scan
+    traffic: active
+    roe_capped: false
+    mcp: settable
+    group: attack
+    meaning: >-
+      Whether the tests look for open redirects: a field that sends the visitor to any address
+      it is given. Only a field that looks like a redirect or holds an address is asked, with a
+      made-up host name that does not exist, and the redirect is never followed. What it
+      finds is a finding of low severity and needs no agent. On by default. Needs a test
+      switch.
+  injectionPointScanSoap:
+    tool: injection_point_scan
+    runtime_key: "INJECTION_POINT_SCAN_SOAP"
+    unit: none
+    phase: vuln_scan
+    traffic: active
+    roe_capped: false
+    mcp: settable
+    group: attack
+    meaning: >-
+      Whether the scan asks pages that look like a SOAP service for their description, one GET
+      for ?wsdl each and at most 20 per host, and stores the names of the operations on the
+      Endpoint. It calls no operation and writes no finding. On by default. Needs
+      injectionPointScanProbeUrlFields.
+  injectionPointScanJevRank:
+    tool: injection_point_scan
+    runtime_key: "INJECTION_POINT_SCAN_JEV_RANK"
+    unit: none
+    phase: vuln_scan
+    traffic: passive
+    roe_capped: false
+    mcp: settable
+    group: llm
+    meaning: >-
+      Orders the injection point scan's fields with TypeSafe AI Jev (model jev-1.13.0) when a
+      host has more fields than the limits allow: false keeps the built-in order, true asks
+      Jev, per field that no rule recognises, whether its value likely reaches a database
+      query, a template or another interpreter, and tests the likeliest first. Fields the
+      rules recognise always go first and are never moved. It creates and drops no finding,
+      and when Jev cannot answer the built-in order stands. Sends to the Jev provider the
+      field's name, the page's path without its ids, the method and closed words, never a
+      value; at most 400 fields in one call per target group. Takes effect only when
+      aiInPipeline, injectionPointScanEnabled and one of the two test switches are true, and
+      aiInPipeline does not reset it. Needs a Jev provider selected for the project
+      (jevProviderId).
+  injectionPointScanJevErrors:
+    tool: injection_point_scan
+    runtime_key: "INJECTION_POINT_SCAN_JEV_ERRORS"
+    unit: none
+    phase: vuln_scan
+    traffic: passive
+    roe_capped: false
+    mcp: settable
+    group: llm
+    meaning: >-
+      Reads unclear error pages with TypeSafe AI Jev (model jev-1.13.0): when a test of the
+      injection point scan breaks a page and no known message explains it, true asks Jev
+      what the text looks like (a database, template or directory error, a normal refusal, a
+      firewall, or something else) and saves the answer on the Parameter as
+      injection_jev_error with its confidence. It is a note that sets the order in which the
+      agent opens those fields after the leads, never a finding and never a proof. Sends to
+      the Jev provider up to 1,500 characters of the error page, with the values of the
+      request replaced and e-mails, long numbers, tokens and header lines masked. At most 100
+      distinct texts per target group, 4 per call, within 60 seconds. Takes effect only when
+      aiInPipeline, injectionPointScanEnabled and one of the two test switches are true, and
+      aiInPipeline does not reset it. Needs a Jev provider selected for the project
+      (jevProviderId).
+  injectionPointScanJevSsrf:
+    tool: injection_point_scan
+    runtime_key: "INJECTION_POINT_SCAN_JEV_SSRF"
+    unit: none
+    phase: vuln_scan
+    traffic: passive
+    roe_capped: false
+    mcp: settable
+    group: llm
+    meaning: >-
+      Orders the SSRF leads of the injection point scan with TypeSafe AI Jev (model
+      jev-1.13.0): true asks Jev, per lead, whether the server itself likely opens the
+      address in the field, saves the answer on the lead as injection_jev_fetch (0-100), and
+      the agent checks the highest first. No lead is dropped and no confidence changes. Sends
+      to the Jev provider the names of the field and of the other fields of its request, the
+      page's path without its ids and closed words, never a value. At most 200 distinct leads
+      per target group, 4 per call, within 60 seconds. Works without a test switch. Takes
+      effect only when aiInPipeline and injectionPointScanEnabled are both true, and
+      aiInPipeline does not reset it. Needs a Jev provider selected for the project
+      (jevProviderId).
+  injectionPointScanTemplate:
+    tool: injection_point_scan
+    runtime_key: "INJECTION_POINT_SCAN_TEMPLATE"
+    unit: none
+    phase: vuln_scan
+    traffic: active
+    roe_capped: false
+    mcp: settable
+    group: attack
+    meaning: >-
+      Whether the tests look for template injection: the site puts the value inside a page
+      template and runs it. The tests only do arithmetic, never a command. On by default.
+      Needs a test switch.
+  injectionPointScanTimeout:
+    tool: injection_point_scan
+    runtime_key: "INJECTION_POINT_SCAN_TIMEOUT"
+    unit: seconds
+    phase: vuln_scan
+    traffic: active
+    roe_capped: false
+    mcp: settable
+    bounds: { min: 2, max: 60 }
+    group: attack
+    meaning: >-
+      Seconds to wait for one answer. A page that keeps timing out is left out; a host is
+      skipped once it stops answering altogether.
+  injectionPointScanUseLogin:
+    tool: injection_point_scan
+    runtime_key: "INJECTION_POINT_SCAN_USE_LOGIN"
+    unit: none
+    phase: vuln_scan
+    traffic: active
+    roe_capped: false
+    mcp: settable
+    group: attack
+    meaning: >-
+      Whether the tests go out logged in, with the project's authentication profile,
+      wherever that profile covers the host (its scope hosts, never an RoE-excluded host).
+      Without a profile every test is anonymous. Logged-in requests go through the capture
+      proxy only for bearer, basic and cookie profiles. On by default. Needs a test switch.
+  injectionPointScanWorkers:
+    tool: injection_point_scan
+    runtime_key: "INJECTION_POINT_SCAN_WORKERS"
+    unit: threads
+    phase: vuln_scan
+    traffic: active
+    roe_capped: false
+    mcp: settable
+    bounds: { min: 1, max: 16 }
+    governor: { model: ratio, floor: 1 }
+    group: attack
+    meaning: >-
+      How many pages are tested at once. The request rate stays capped by
+      injectionPointScanMaxRps whatever this is. The memory governor scales it down when the
+      host is short of RAM, so the effective value can be below what is written here.
   ipAttributionEnabled:
     tool: ip_attribution
     runtime_key: "IP_ATTRIBUTION_ENABLED"
@@ -5854,6 +6360,24 @@ fields:
     governor: { model: budget, family: osint_result, floor: 100 }
     meaning: >-
       Maximum subdomains taken from a knockpy run.
+  llmAttackStateChangeEnabled:
+    tool: llm_application_attack
+    runtime_key: null
+    unit: none
+    phase: standalone
+    traffic: active
+    roe_capped: false
+    mcp: settable
+    share: gate
+    roe_parse: tighten_only
+    roe_safe_value: false
+    group: attack
+    meaning: >-
+      Whether the AI Feature Attack skill may make the target's assistant perform
+      one action that can be undone on the operator's own test account, and send
+      one harmless item to its memory, rating or shared knowledge. Off by default:
+      it then asks only for things that read. Not used in stealth mode or when the
+      engagement forbids exploitation.
   loadedPreset:
     tool: project
     runtime_key: null
@@ -6922,7 +7446,9 @@ fields:
       for the target, nmap's HTTP library follows a redirect only to the target
       address, while http-cross-domain-policy follows redirects to any host by a
       rule of its own. The NSE requests then send the address, not the PTR name,
-      as Host.
+      as Host. Under an RoE rate ceiling (a non-zero roeGlobalMaxRps) the scripts do
+      not run, whatever this says: no nmap option paces their requests, and what they
+      found before is kept.
   nmapTimeout:
     tool: nmap
     runtime_key: "NMAP_TIMEOUT"
@@ -6964,7 +7490,9 @@ fields:
     mcp: settable
     group: not-tuning
     meaning: >-
-      Detect service versions
+      Detect service versions. Under an RoE rate ceiling (a non-zero roeGlobalMaxRps)
+      nmap asks only its first questions (--version-intensity 0), so fewer services
+      get a version; a service it cannot name still gets about six connections at once.
   nucleiAiResponseFilter:
     tool: nuclei
     runtime_key: "NUCLEI_AI_RESPONSE_FILTER"
@@ -7143,7 +7671,9 @@ fields:
     stealth: { set: false }
     group: intrusive
     meaning: >-
-      Browser-based testing
+      Browser-based testing. Left out under an RoE rate ceiling (a non-zero
+      roeGlobalMaxRps): a browser loads the files of each page outside nuclei's rate
+      limit.
   nucleiInteractsh:
     tool: nuclei
     runtime_key: "NUCLEI_INTERACTSH"
@@ -7621,6 +8151,26 @@ fields:
       How many paramspider operations run at once. The memory governor scales it
       down when the host is short of RAM, so the effective value can be below what
       is written here.
+  parserDifferentialStateChangeEnabled:
+    tool: parser_differential
+    runtime_key: null
+    unit: none
+    phase: standalone
+    traffic: active
+    roe_capped: false
+    mcp: settable
+    share: gate
+    roe_parse: tighten_only
+    roe_safe_value: false
+    group: attack
+    meaning: >-
+      Lets the agent sign up at most two test accounts with addresses the user
+      gives, one of them under the same name in other Unicode letters, and
+      sign in to both, to show that two names open one account. The accounts
+      stay until the user deletes them. When off, the agent only compares how
+      pages read a value and saves nothing. Not used in stealth mode or when
+      the engagement forbids exploitation. A document that forbids new
+      accounts, or changes to data, sets it to false.
   pathTraversalArchiveExtractionEnabled:
     tool: path_traversal
     runtime_key: null
@@ -7634,6 +8184,30 @@ fields:
       Whether Path traversal runs. Configuration is two levels: this flag decides
       whether the tool runs INSIDE its phase, and scanModules decides whether the
       phase runs at all. Setting one without the other is a silent no-op.
+  pathTraversalFileDeleteEnabled:
+    tool: path_traversal
+    runtime_key: null
+    unit: none
+    phase: standalone
+    traffic: active
+    roe_capped: false
+    mcp: settable
+    share: gate
+    roe_parse: tighten_only
+    roe_safe_value: false
+    group: attack
+    meaning: >-
+      Lets the agent test a function that deletes a file by its name: it uploads
+      small files of its own, asks with random names that cannot exist, and
+      deletes one of its files through the delete function of another upload
+      folder. That file cannot be brought back. Files of others are never named,
+      but a function that empties its folder on an unknown name takes them too,
+      and no request shows that before. In a folder shared with others the agent
+      asks first. When off, nothing is sent to a function that deletes, clears,
+      moves or renames a file, and the agent reports it as suspected, not
+      tested. Not used in stealth mode or when the engagement forbids
+      exploitation. A document that forbids changing or deleting data on the
+      target sets it to false.
   pathTraversalGitReconstructEnabled:
     tool: path_traversal
     runtime_key: null
@@ -7831,6 +8405,24 @@ fields:
     group: not-tuning
     meaning: >-
       Wildcard filtering batch size
+  raceConditionStateChangeEnabled:
+    tool: race_condition
+    runtime_key: null
+    unit: none
+    phase: standalone
+    traffic: active
+    roe_capped: false
+    mcp: settable
+    share: gate
+    roe_parse: tighten_only
+    roe_safe_value: false
+    group: attack
+    meaning: >-
+      Whether the Race Condition skill may send simultaneous orders, redemptions,
+      refunds or transfers on the operator's own test accounts. Off by default: it
+      then races only what the test account can take back itself and reports the rest
+      as suspected. Not used in stealth mode or when the engagement forbids
+      exploitation.
   rceAggressivePayloads:
     tool: rce
     runtime_key: null
@@ -10185,7 +10777,8 @@ fields:
     meaning: >-
       How many subjack operations run at once. The memory governor scales it down
       when the host is short of RAM, so the effective value can be below what is
-      written here.
+      written here. Under an RoE rate ceiling subjack gets only as many subdomains at
+      a time as one second may hold, whatever this says.
   subjackTimeout:
     tool: subjack
     runtime_key: "SUBJACK_TIMEOUT"
@@ -10577,6 +11170,71 @@ fields:
       The IP addresses or CIDR ranges scanned when ipMode is on. Part of the
       engagement scope, so it is write-once. Empty entries are dropped and every
       entry is stripped at load.
+  templateInjectionExecEnabled:
+    tool: template_injection
+    runtime_key: null
+    unit: none
+    phase: standalone
+    traffic: active
+    roe_capped: false
+    mcp: settable
+    share: gate
+    roe_parse: tighten_only
+    roe_safe_value: false
+    group: attack
+    meaning: >-
+      Whether the Template Injection skill may, after evaluation is proven, run
+      one harmless command (`id`) through the template engine as proof. Off by
+      default: the agent then stops at the engine name and a version. Never used
+      when the engagement forbids exploitation.
+  templateInjectionOobCallbackEnabled:
+    tool: template_injection
+    runtime_key: null
+    unit: none
+    phase: standalone
+    traffic: active
+    roe_capped: false
+    mcp: settable
+    share: gate
+    roe_parse: tighten_only
+    roe_safe_value: false
+    group: egress
+    meaning: >-
+      Whether the Template Injection skill may, for blind fields with no visible
+      reaction, make the server look up a name on the OOB provider. No command is
+      run. Turn it off when the rules of engagement forbid third-party callback
+      services. Not used in stealth mode.
+  templateInjectionOobProvider:
+    tool: template_injection
+    runtime_key: null
+    unit: none
+    phase: standalone
+    traffic: active
+    roe_capped: false
+    mcp: settable
+    roe_parse: deny
+    validator: hostname
+    group: egress
+    meaning: >-
+      interactsh server the Template Injection skill uses for its out-of-band
+      callbacks. Use a self-hosted server if oast.fun is blocked or not allowed.
+      Empty means oast.fun. Only used when the OOB callback is on.
+  templateInjectionStoredProbesEnabled:
+    tool: template_injection
+    runtime_key: null
+    unit: none
+    phase: standalone
+    traffic: active
+    roe_capped: false
+    mcp: settable
+    share: gate
+    roe_parse: tighten_only
+    roe_safe_value: false
+    group: attack
+    meaning: >-
+      Whether the Template Injection skill may save a test value in one field of
+      its own account, look where it is rendered later, and put the old value
+      back. Off by default: the agent then only names the field.
   tlsxCipherConcurrency:
     tool: tlsx
     runtime_key: "TLSX_CIPHER_CONCURRENCY"
@@ -11595,6 +12253,27 @@ fields:
     meaning: >-
       Whether a technology match requires an HTML response, which suppresses
       matches on JSON and binary endpoints.
+  webCacheInputTestsEnabled:
+    tool: web_cache_poisoning
+    runtime_key: null
+    unit: none
+    phase: standalone
+    traffic: active
+    roe_capped: false
+    mcp: settable
+    share: gate
+    roe_parse: tighten_only
+    roe_safe_value: false
+    group: attack
+    meaning: >-
+      Lets the agent send harmless test values to shared caches, each on a
+      private copy of a page that nobody else opens, after it has proven that
+      the copy is separate. One rare case cannot be excluded: a menu or footer
+      that the site keeps once for all pages may hold a test value for a short
+      time, and real visitors would see it. When off, the agent only looks and
+      names suspicions, nothing is confirmed. Not used in stealth mode or when
+      the engagement forbids exploitation. A document that forbids tests on a
+      CDN, a shared cache or pages of live visitors sets it to false.
   webCachePoisonAllowCpdos:
     tool: web_cache_poison
     runtime_key: "WEB_CACHE_POISON_ALLOW_CPDOS"
@@ -11932,6 +12611,9 @@ fields:
       Whether zap runs. Configuration is two levels: this flag decides whether the
       tool runs INSIDE its phase, and scanModules decides whether the phase runs
       at all. Setting one without the other is a silent no-op.
+      Under an RoE rate ceiling (a non-zero roeGlobalMaxRps) the ZAP Ajax Spider does
+      not run, whatever this says: nothing can hold a browser to the ceiling, and the
+      run records a coverage gap.
   zapAjaxSpiderEventWait:
     tool: zap
     runtime_key: "ZAP_AJAX_SPIDER_EVENT_WAIT"

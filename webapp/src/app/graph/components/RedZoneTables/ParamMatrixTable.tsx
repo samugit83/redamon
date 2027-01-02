@@ -138,7 +138,7 @@ export const ParamMatrixTable = memo(function ParamMatrixTable({ projectId }: Pr
 
   const injectableCount = (data?.meta?.injectableCount as number | undefined) ?? 0
   const withVulnCount = (data?.meta?.withVulnCount as number | undefined) ?? 0
-  const meta = rows.length ? `${injectableCount} injectable · ${withVulnCount} with linked DAST vuln` : undefined
+  const meta = rows.length ? `${injectableCount} injectable · ${withVulnCount} with a linked finding` : undefined
 
   return (
     <RedZoneTableShell
@@ -154,7 +154,7 @@ export const ParamMatrixTable = memo(function ParamMatrixTable({ projectId }: Pr
       error={error}
       rowCount={rows.length}
       filteredRowCount={filtered.length}
-      emptyLabel="No injectable or DAST-linked parameters yet. Run vuln_scan with fuzzing enabled to populate."
+      emptyLabel="No injectable parameters yet. Nuclei fills this table when its DAST fuzzing is on, and so does a lead of the Injection Point Scan once the agent has proven it."
     >
       <table className={rowStyles.table}>
         <thead>

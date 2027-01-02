@@ -1,0 +1,6 @@
+desktop:
+  - changed-files:
+      - any-glob-to-any-file: desktop/**
+cli:
+  - changed-files:
+      - any-glob-to-any-file: cli/**

@@ -1,0 +1,5 @@
+{% extends "layout.html" %}
+{% block body %}
+<table><tr><td>Visits</td><td>{{ visits }}</td></tr><tr><td>Hours</td><td>{{ hours }}</td></tr></table>
+<p>{% for m in ["2025-01", "2025-02", "2025-03"] %}<a href="/stats?month={{ m }}">{{ m }}</a> {% endfor %}</p>
+{% endblock %}

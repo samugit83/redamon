@@ -1,0 +1,3 @@
+<%- include("head") %><% if (failed) { %><p>Email and password do not match.</p><% } %>
+<form method="post" action="/login"><label>Email <input name="email" type="email"></label><label>Password <input name="password" type="password"></label><button>Sign in</button></form>
+<p><a href="/password/reset">Ask for a new password</a></p><%- include("foot") %>

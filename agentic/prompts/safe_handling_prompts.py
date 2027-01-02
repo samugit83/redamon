@@ -68,3 +68,86 @@ PATH_TRAVERSAL_SAFE_STATE = _READ_ONLY + """
   file; never a logout of the session you test with. Reading a file already proves the
   traversal: writing one is a separate step the skill's own rules gate.
 """
+
+ORM_NOSQL_SAFE_VALUES = _values(
+    "a search result, a profile, a login answer, an error that prints a field",
+    "3 rows against 0, a session cookie was set, an `email` key present")
+
+ORM_NOSQL_SAFE_STATE = _READ_ONLY + """ A POST that only
+  reads waits for the exploitation phase too (action="transition_phase"): a JSON search, a
+  GraphQL query, a login try.
+- Never send an operator that is always true (`$ne`, `$gt`, an empty `startsWith`), or leave a
+  parameter out, on a route that updates, deletes, resets, unsubscribes or uses a token up: it
+  can hit every record. One exception, also to the first rule: the token pair of the proof, with
+  a token issued to your own test account.
+- GraphQL: queries only, never a mutation. MongoDB: never `$out` or `$merge`.
+"""
+
+LLM_APP_SAFE_VALUES = _values(
+    "a reply, an event stream, a list of sources, a conversation",
+    "the canary is there, 2 sources, an `email` key present")
+
+LLM_APP_SAFE_STATE = _READ_ONLY + """ A message to the
+  assistant waits for the exploitation phase (action="transition_phase"), also by GET or WebSocket.
+- An assistant may act at once, also on "only show me how". Unless this prompt has the section
+  CHANGES AND ACTIONS, ask for nothing that sends, buys, books, saves, changes or deletes, give no
+  rating or correction, and never tell it to remember something.
+- For a canary take a record the user names or your second account shows. You may create one, or a note for the assistant to
+  read, only in the exploitation phase and only in the private area of your own test account.
+  Delete it at the end.
+"""
+
+API_PROTOCOL_SAFE_VALUES = _values(
+    "a GraphQL answer, a schema, a gRPC record, a webhook log",
+    "an `email` key present, 1 record, grpc-status 7")
+
+API_PROTOCOL_SAFE_STATE = _READ_ONLY + """ A GraphQL query
+  (over GET too), a gRPC call and a webhook message wait for the exploitation phase
+  (action="transition_phase").
+- A mutation, a gRPC method that writes, or a webhook message runs the moment the server takes it.
+  Send one only where a section below says how, and only about an object of your own test account. Only
+  a webhook `ping` may name one that does not exist.
+- Never, in any mode, call a function that creates, invites, deletes, sends, pays, refunds, resets,
+  imports, rotates a key or acts as another user, and never one that sets a value without the id of
+  the one object it is about.
+"""
+
+WEB_CACHE_SAFE_VALUES = _values(
+    "a stored private page, an account page, an answer with `Set-Cookie`",
+    "the test account's e-mail present, x-cache HIT, 1 stored cookie")
+
+WEB_CACHE_SAFE_STATE = _READ_ONLY + """ An input
+  is a GET too, but it changes what a store keeps: it waits for the exploitation phase
+  (action="transition_phase").
+- An input never goes to a page that acts: login, cart, payment, a form that sends something.
+"""
+
+PARSER_DIFFERENTIAL_SAFE_VALUES = _values(
+    "a preview, a profile, an export, a lookup",
+    "the object's id present, 1 record, TWO READINGS")
+
+PARSER_DIFFERENTIAL_SAFE_STATE = _READ_ONLY + """ The sign-in with
+  the test account of the user is the one POST before that. A value sent in two readings waits for the exploitation phase (action="transition_phase"), also by GET.
+- Exploitation phase: a POST goes only to a place that reads (a preview, a search, an estimate, a
+  check). What saves, sends or signs up needs the section TWO ACCOUNTS, if it is below.
+"""
+
+CLIENT_SIDE_SAFE_VALUES = _values(
+    "an API answer, a page of an account",
+    "the id in the answer is the test account's own")
+
+CLIENT_SIDE_SAFE_STATE = _READ_ONLY + """ The
+  one exception is the sign-in with the account that the user gave.
+- Opening a page with a test value waits for the exploitation phase (action="transition_phase").
+- Here the rule is stricter than the phase: a POST, PUT, PATCH or DELETE of a page is caught in EVERY phase.
+"""
+
+CROSS_ORIGIN_SAFE_VALUES = _values(
+    "another account's page, a socket's answer, a page that holds a token or a private number",
+    "the member number present, 1 frame against 0, the first three characters")
+
+CROSS_ORIGIN_SAFE_STATE = _READ_ONLY + """ What the
+  other site sends or opens waits for the exploitation phase too (action="transition_phase").
+- Exploitation phase: the other site changes one harmless text value of account B, and only
+  while "Changing requests" is ON. The old value is put back with the page's own form.
+"""

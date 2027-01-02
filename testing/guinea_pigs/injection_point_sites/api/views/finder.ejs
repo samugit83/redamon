@@ -1,0 +1,18 @@
+<%- include("head") %>
+<p><%= lead %></p>
+<form id="finder" data-call="<%= call %>" data-name="<%= name %>"><label><%= label %> <input id="value" value="<%= value %>"></label><button>Send</button></form>
+<pre id="answer"></pre>
+<script>
+const form = document.getElementById("finder");
+async function send() {
+  const answer = await fetch("<%= call %>", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ "<%= name %>": document.getElementById("value").value }),
+  });
+  document.getElementById("answer").textContent = JSON.stringify(await answer.json(), null, 2);
+}
+form.addEventListener("submit", (event) => { event.preventDefault(); send(); });
+send();
+</script>
+<%- include("foot") %>

@@ -1,0 +1,5 @@
+{% extends "layout.html" %}{% set title = "The tour" %}
+{% block body %}<h1>Around the shop in three steps</h1>
+<ol><li>Pick an aisle in the <a href="/catalog">catalogue</a>.</li><li>Check <a href="/stores/stock">the shelf</a> of your store.</li>
+<li>Add a <a href="/gift-notes">note</a> if it is a present.</li></ol>
+<p><a class="button" href="/tour/done?back=/catalog">Finish the tour</a></p>{% endblock %}

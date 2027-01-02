@@ -259,7 +259,12 @@ attributed, controlled, impactful, each true / false / null). So:
   set, which yields a `candidate` blocked by "AI review: likely false positive",
   never `excluded`;
 - otherwise the blocker is the first gate that is false, then the first that is
-  null (`unknown: <gate>`), then the tier rule. The gates move no score.
+  null (`unknown: <gate>`), then the tier rule. The gates move no score;
+- the agent's proof does not wait for a run: the readers (`disposition.ts`) take
+  it live, after `excluded` and before the stored answer, from `agent_proven` or
+  a proof-grade `CONFIRMS` (the board row's computed `agent_proof`,
+  `_AGENT_PROOF` in `triage_mixin.py`). The next run stores the same answer and
+  adds score and tier.
 
 The rules and their words are the webapp's read-side ones
 (`webapp/src/lib/triage/disposition.ts`), which every reader falls back to for

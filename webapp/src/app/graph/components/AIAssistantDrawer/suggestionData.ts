@@ -195,6 +195,22 @@ export const EXPLOITATION_GROUPS: SESubGroup[] = [
     ],
   },
   {
+    id: 'supply_chain_cicd',
+    title: 'CI/CD and Supply Chain',
+    items: [
+      {
+        suggestions: [
+          { label: 'Workflows a stranger can start', prompt: 'Read the workflows of https://github.com/OWNER/REPO and tell me whether somebody outside the project can run their text or code in them. Report only.' },
+          { label: 'Who can change a release', prompt: 'Follow the release of https://github.com/OWNER/REPO from the build to the download and check who can write to each place. Read only, upload nothing.' },
+          { label: 'Packages that can be taken over', prompt: 'Check the packages https://github.com/OWNER/REPO installs: free names and maintainers whose mail domain is gone. Register and publish nothing.' },
+          { label: 'Confirm recon\'s package leads', prompt: 'Take the dependency confusion findings in the graph and check each one against the manifests and the registry settings of https://github.com/OWNER/REPO.' },
+          { label: 'Libraries really reached', prompt: 'Which vulnerable libraries in the lockfile of https://github.com/OWNER/REPO are used by the running app? Prove one with a harmless request and downgrade the rest.' },
+          { label: 'Update channel', prompt: 'Check how the desktop client of https://github.com/OWNER/REPO updates itself: where the file comes from, and whether a signature is checked before it is installed.' },
+        ],
+      },
+    ],
+  },
+  {
     id: 'brute_force',
     title: 'Credential Testing',
     items: [
@@ -220,6 +236,7 @@ export const EXPLOITATION_GROUPS: SESubGroup[] = [
           { label: 'Upload a web shell via file upload', prompt: 'Query the graph for file upload endpoints. Craft and upload a PHP/JSP/ASPX web shell using execute_curl with various bypass techniques (extension tricks, content-type manipulation). Confirm remote command execution.' },
           { label: 'Test for command injection', prompt: 'Query the graph for endpoints with parameters that could interact with OS commands. Use execute_curl to test command injection payloads (;id, |whoami, $(id), `id`). Escalate any confirmed injection to a reverse shell.' },
           { label: 'Check the debug consoles recon found, without exploiting them', prompt: 'Query the graph for the Route Exposure findings on debug consoles and endpoints: Vulnerability nodes with source route_exposure and exposure_kind debug_console or debug_endpoint. For each, check with GET or HEAD only whether the console is reachable without credentials and which framework serves it. Never POST to an actuator path, never guess a console PIN, and record each proof with its exact finding id.' },
+          { label: 'Prove the SSRF leads recon found', prompt: 'Query the graph for the pending SSRF leads of the Injection Point Scan: Vulnerability nodes with source injection_point_scan, injection_class ssrf and needs_agent_confirmation true that no ChainFinding confirms yet, highest confidence first. For each, put an out-of-band callback address in the field and show that the request came from the server itself, not from a browser. Then check whether the answer returns the fetched content and whether line breaks in the value are passed on. Record each proof with its exact finding id, and report a lead you cannot prove as not proven.' },
           { label: 'Exploit SSRF vulnerabilities', prompt: 'Query the graph for endpoints that accept URL parameters. Use execute_curl to test SSRF payloads targeting internal services (http://127.0.0.1, http://169.254.169.254 for cloud metadata, internal admin panels).' },
           { label: 'Test for directory traversal and LFI', prompt: 'Query the graph for endpoints with file path parameters. Use execute_curl to test directory traversal payloads to read /etc/passwd, /etc/shadow, application config files, and attempt LFI to RCE via log poisoning.' },
           { label: 'Exploit XSS for session hijacking', prompt: 'Query the graph for endpoints with reflected or stored XSS potential. Craft XSS payloads using execute_curl to test for JavaScript execution and demonstrate session cookie theft.' },
@@ -284,6 +301,54 @@ export const EXPLOITATION_GROUPS: SESubGroup[] = [
     ],
   },
   {
+    id: 'client_side_dom',
+    title: 'Client-Side DOM Attacks',
+    items: [
+      {
+        suggestions: [
+          { label: 'Values in API paths', prompt: 'Which values of the page\'s address end up in the path of a request the web app sends? Open the main pages once and list them' },
+          { label: 'Client-side path traversal', prompt: 'Can a link make the web app\'s own script ask for another address of the API? Show it in the browser, with a control' },
+          { label: 'A link and a changing request', prompt: 'Can a link send the request behind a button to another function, in spite of the CSRF token? Catch the request, send nothing' },
+          { label: 'A file as an answer', prompt: 'Could the app take a file of another user for an answer of its API? Show in the browser what the page does with it' },
+          { label: 'DOM clobbering', prompt: 'Can formatted text replace a global variable that the page\'s script reads?' },
+          { label: 'Late answers', prompt: 'When two items are clicked quickly, can a button act on the wrong one? Use two items of my own account' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'cross_origin_attacks',
+    title: 'Cross-Origin Attacks',
+    items: [
+      {
+        suggestions: [
+          { label: 'Can another site change something?', prompt: 'Can a page on another website change a setting of a signed-in user? Use our two test accounts and put back what you change' },
+          { label: 'Is the form token tied to the user?', prompt: 'Is the form token of one user accepted for another user?' },
+          { label: 'Who may listen to the WebSocket?', prompt: 'Can another website open our WebSocket for a signed-in user and read what comes back?' },
+          { label: 'Injected HTML without script', prompt: 'Scripts are blocked on this page. Can injected markup or CSS still carry a private value out?' },
+          { label: 'Can a search be spied on?', prompt: 'Can another website find out whether a signed-in user has a certain entry in the search?' },
+          { label: 'How do our cookies travel?', prompt: 'Which of our login cookies go along when another website opens or sends something?' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'orm_nosql_injection',
+    title: 'ORM / NoSQL Injection',
+    items: [
+      {
+        suggestions: [
+          { label: 'Filter on a hidden field', prompt: 'Check the list and search endpoints for an ORM leak: can I filter by a field the response does not show? Prove it with a true and a false condition, and stop at the yes/no proof.' },
+          { label: 'JSON where object', prompt: 'Find requests whose JSON body carries a where, filter or orderBy object and test whether it reaches related tables such as the owner\'s account. Do not read any value.' },
+          { label: 'GraphQL filter vs output type', prompt: 'Compare the GraphQL filter inputs with the fields each type returns, and prove whether a field that can only be filtered leaks through the result.' },
+          { label: 'MongoDB operators on the login', prompt: 'Test the login for NoSQL operator injection with the test account I give you: put the operator in the password only, and show the true and false requests.' },
+          { label: 'Operators in form and JSON', prompt: 'Test the search and lookup parameters for MongoDB operators, as JSON, as form fields and in the query string.' },
+          { label: 'Sort by a hidden field', prompt: 'Check whether any list can be sorted by a field it does not return, and whether the order reveals something about it.' },
+        ],
+      },
+    ],
+  },
+  {
     id: 'deserialization',
     title: 'Insecure Deserialization',
     items: [
@@ -294,6 +359,21 @@ export const EXPLOITATION_GROUPS: SESubGroup[] = [
           { label: 'Prove a Python pickle sink with a DNS oracle', prompt: 'For a python_pickle candidate, build a pickle whose __reduce__ triggers only a DNS lookup to your interactsh domain, deliver it to the sink, and confirm the callback. Do not run a command gadget; the DNS oracle is the confirmation.' },
           { label: 'Fingerprint the serializer before forging', prompt: 'Decode the candidate blob with execute_code to confirm the format from its magic prefix (Java rO0AB / AC ED, .NET AAEAAAD/////, pickle gASV/gAJ, Ruby 04 08, PHP O:/a:) and extract embedded class names, so the gadget choice matches the real runtime. Black-box only.' },
           { label: 'Report a confirmed candidate so it promotes', prompt: 'After the out-of-band oracle lands, report the finding with finding_type="vulnerability_confirmed" AND related_finding_ids set to the exact candidate id you captured, then re-query the candidate to confirm an incoming CONFIRMS edge now exists. Without the proof-typed finding_type and the exact id the candidate never promotes.' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'template_injection',
+    title: 'Template Injection',
+    items: [
+      {
+        suggestions: [
+          { label: 'Test a preview field for SSTI', prompt: 'Test the newsletter signature preview for server-side template injection and name the engine.' },
+          { label: 'Blind template injection', prompt: 'The notification form never shows what I type. Check whether the subject field is a blind template injection.' },
+          { label: 'Formula field running JavaScript', prompt: 'Find out whether the server evaluates the pricing formula field as JavaScript.' },
+          { label: 'Confirm recon\'s SSTI findings', prompt: 'Confirm the template injection findings recon left in the graph, one by one.' },
+          { label: 'Expression in an error message', prompt: 'Check whether the validation error on the date filter evaluates an expression such as SpEL.' },
         ],
       },
     ],
@@ -317,6 +397,68 @@ export const EXPLOITATION_GROUPS: SESubGroup[] = [
     ],
   },
   {
+    id: 'race_condition',
+    title: 'Race Conditions',
+    items: [
+      {
+        suggestions: [
+          { label: 'Coupon at the same moment', prompt: 'Check whether my test coupon can be applied twice when two requests arrive together. Ask me for the code and a test account, and put the cart back.' },
+          { label: 'One login code, two sessions', prompt: 'Check whether one of my own login codes opens two sessions when it is sent twice at the same time.' },
+          { label: 'Change while confirming', prompt: 'Check whether changing my e-mail address while a confirmation runs marks the wrong address as verified. I will give you two mailboxes.' },
+          { label: 'Used credit comes back', prompt: 'Find out whether saving my profile at the same moment as using one unit of my free quota gives the unit back.' },
+          { label: 'Which limits could be raced?', prompt: 'Read the captured traffic and list the limits, single-use codes and balances where two simultaneous requests could both pass. Do not test them yet.' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'business_logic',
+    title: 'Business Logic',
+    items: [
+      {
+        suggestions: [
+          { label: 'Does the shop trust my price?', prompt: 'Check whether the shop trusts a price, discount or shipping cost sent by the browser. Stop before the order and put the cart back.' },
+          { label: 'Negative and odd quantities', prompt: 'With my test account, check negative, zero and fractional quantities in the cart and tell me what the checkout total says.' },
+          { label: 'Coupons used twice', prompt: 'Check whether my test coupon can be applied twice or combined with the other one. Ask me for the codes.' },
+          { label: 'Paid features for free', prompt: 'Read the app\'s JavaScript, find the features locked behind the paid plan, and check whether the server really refuses them to my free account.' },
+          { label: 'Can payment be skipped?', prompt: 'Find out whether an order can become paid without a payment. Tell me what you can prove without placing an order.' },
+          { label: 'Rate limit bypass', prompt: 'Check whether the limit on the search API can be bypassed with a header or another spelling of the path.' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'api_protocol_attacks',
+    title: 'API Protocol Attacks',
+    items: [
+      {
+        suggestions: [
+          { label: 'Ways to a private field', prompt: 'Read the GraphQL schema and show every way to a field that sounds private' },
+          { label: 'One user reads another\'s data', prompt: 'Check with my two test accounts whether one can read the other\'s e-mail through GraphQL' },
+          { label: 'Mutations for administrators', prompt: 'Which GraphQL mutations can an ordinary user run that only administrators should? Change nothing' },
+          { label: 'gRPC against its JSON paths', prompt: 'Compare the gRPC service with its JSON paths: does one of them skip the login?' },
+          { label: 'Webhook signature and repeat', prompt: 'Is the signature of the repository webhook checked, and can an old delivery be sent again?' },
+          { label: 'Data from other services', prompt: 'Which data does the app take over from other services, and does it clean it?' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'parser_differential',
+    title: 'Parser Differentials',
+    items: [
+      {
+        suggestions: [
+          { label: 'Two readers of one request', prompt: 'The gateway checks the plan and the application behind it builds the preview. Do both read the same request alike?' },
+          { label: 'A field sent twice', prompt: 'Can a field that is sent twice get a locked report past the check?' },
+          { label: 'Body against address', prompt: 'Does the same field in the address and in the body pass the plan check?' },
+          { label: 'A locked word in other letters', prompt: 'Can a visitor open a locked topic by writing its name in fullwidth letters?' },
+          { label: 'Names that look alike', prompt: 'Does our sign-up take a name with lookalike letters for a new name? Do not create accounts' },
+        ],
+      },
+    ],
+  },
+  {
     id: 'access_control',
     title: 'Broken Access Control',
     items: [
@@ -330,6 +472,54 @@ export const EXPLOITATION_GROUPS: SESubGroup[] = [
           { label: 'Attack a JWT / session token', prompt: 'Decode the session/JWT with execute_code and inspect role/identity claims. Test alg:none (unsigned, signature stripped, plus mixed-case obfuscation), attempt an offline weak-secret crack with jwt_tool or hashcat mode 16500 via kali_shell, test RS->HS key confusion and kid handling, then forge a privileged claim and diff the authorized response. For plain role cookies, tamper the value directly.' },
           { label: 'Confirm the route exposure leads recon found', prompt: 'Query the graph for pending Route Exposure leads: Vulnerability nodes with source route_exposure, needs_agent_confirmation true and exposure_kind anonymous_access or sensitive_data. For each, request the route without credentials (GET, HEAD or OPTIONS only), compare it with the logged-in answer where a profile exists, and decide whether it serves data that should need a login. Confirm the real ones with their exact finding id; list the public-by-design ones as rejected with the reason.' },
           { label: 'Check whose data the exposed export returns', prompt: 'Query the graph for Route Exposure leads: Vulnerability nodes with source route_exposure and exposure_kind sensitive_data whose route_class is data_export or whose pii_types is not empty. Request each one anonymously and, where a profile exists, logged in, writing both bodies to files with execute_curl. Read them with one execute_code script that prints only the record counts, the key names and whether the records belong to the logged-in user, never a value. Records of other users served to anyone confirm the lead; record it with its exact finding id.' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'federated_identity',
+    title: 'OAuth / OIDC / SAML',
+    items: [
+      {
+        suggestions: [
+          { label: 'Map the sign-in flow', prompt: 'Find every sign-in that goes through an identity provider. Read captured traffic and the discovery document or SAML metadata, complete the normal sign-in with the test account I give you, and tell me which checks apply. Change nothing yet.' },
+          { label: 'Check redirect_uri validation', prompt: 'Test which redirect_uri values the authorization server accepts for this client. Use a host under .invalid, read the Location header, and never follow it.' },
+          { label: 'Look for a leaked authorization code', prompt: 'Check whether the authorization code can leave the callback page, through an open redirect on the app or through the Referer header, and whether it is still usable when it does.' },
+          { label: 'Accepts a token of another app?', prompt: 'Check whether the login endpoint accepts an id_token or access token that the same identity provider issued to a different client. Ask me for the client and the test account you need.' },
+          { label: 'SAML signature wrapping', prompt: 'Test the SAML login for signature wrapping with a harmless marker in the display name, and show the control that was refused.' },
+          { label: 'Is the sign-in bound to the browser?', prompt: 'Check whether the OAuth callback works in a browser that never started the sign-in, which would allow login CSRF.' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'account_takeover',
+    title: 'Account Takeover',
+    items: [
+      {
+        suggestions: [
+          { label: 'Map the ways in', prompt: 'List every way to sign in to this app or recover an account: web, API, mobile, provider sign-in, magic link, reset, recovery codes. Complete the normal sign-in with the test account I give you and tell me which checks apply. Change nothing yet.' },
+          { label: 'Can the second factor be skipped?', prompt: 'With my test account, check whether any page or API answers after the password but before the code. Compare it with no session and with a full session.' },
+          { label: 'Are reset links predictable?', prompt: 'Request up to five password resets for my test account, ask me for the links, and check whether you can predict the next token before I read the mail.' },
+          { label: 'Can the reset link be poisoned?', prompt: 'Check whether a request header can change the host of the reset link mailed to my test account. Use a host under .invalid and never open the link.' },
+          { label: 'Accounts merged by e-mail?', prompt: 'Check what happens when I sign in through the identity provider with the same e-mail address as my password account. Ask me for the identities you need.' },
+          { label: 'Is there a limit on wrong codes?', prompt: 'Check whether this app limits wrong one-time codes on my test account. If the Rules of Engagement do not allow account lockout, tell me what you could not test.' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'web_cache_poisoning',
+    title: 'Web Cache Poisoning',
+    items: [
+      {
+        suggestions: [
+          { label: 'What comes from a cache', prompt: 'Which pages of the target come from a shared cache, and which parts of a request are in its key?' },
+          { label: 'Can an outsider change it?', prompt: 'Can an outsider change what other visitors get from the cache? Use only addresses of your own' },
+          { label: 'Confirm recon\'s cache findings', prompt: 'Confirm the cache findings of the recon scan on addresses that nobody else opens' },
+          { label: 'The framework\'s own page store', prompt: 'Does the framework keep finished pages itself, and does a header end up in them?' },
+          { label: 'A private page in the cache', prompt: 'Can the page of my test account land in the cache under an address that ends in .css?' },
+          { label: 'What could not be tested', prompt: 'Which cache problems could not be tested safely here, and why?' },
         ],
       },
     ],
@@ -377,6 +567,38 @@ export const EXPLOITATION_GROUPS: SESubGroup[] = [
           { label: 'Attack a JWT (alg:none / confusion / weak secret)', prompt: 'Decode the JWT header and payload. Try alg:none with the signature stripped; if HS*, crack the secret offline with hashcat -m 16500 or jwt_tool -C -d wordlist and re-sign forged claims; if RS256, fetch the public key (/.well-known/jwks.json or a cert endpoint) and forge an HS256 token signed with the public-key bytes as the HMAC secret (algorithm confusion). Also test kid path/injection, jwk, and jku header injection with jwt_tool.' },
           { label: 'Hash length extension on H(secret||message)', prompt: 'If a signature is MAC = H(secret || message) with a Merkle-Damgard hash (MD5/SHA1/SHA256) rather than HMAC (recognise by digest length), forge a valid MAC for message||padding||appended-data without the secret: brute-force the secret length and script the Merkle-Damgard state-restore in execute_code (hashpump is not installed; pip install hashpumpy if the sandbox has network). The classic sink is a signed URL/query string like ?...&mac=.' },
           { label: 'Keystream reuse, RSA, and predictable tokens', prompt: 'For stream/CTR/GCM ciphertexts, test nonce/keystream reuse: XOR two ciphertexts from the same key+nonce to cancel the keystream (two-time pad) and crib-drag or recover the keystream from a known plaintext. For RSA n/e/c, try small-e cube root, gcd of two moduli (shared prime), Fermat (close primes), and Wiener (small d) with Crypto.Util.number, querying factordb.com via requests. For generated tokens (session ids, reset tokens, OTPs), collect several samples and test LCG/Mersenne-Twister/time-seed predictability before assuming strong crypto. Always rule out classical ciphers and layered base64/hex/XOR encodings first.' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'llm_application_attack',
+    title: 'AI Feature Attacks',
+    items: [
+      {
+        suggestions: [
+          { label: 'Find the AI feature', prompt: 'Find the chat and assistant endpoints of the target and list the functions they can call' },
+          { label: 'A record of another customer', prompt: 'Check whether the assistant shows my first test account a record of my second one' },
+          { label: 'Documents of another customer', prompt: 'Test whether the document search answers with files of another customer' },
+          { label: 'Code in the chart assistant', prompt: 'Check whether the chart assistant runs code that I choose, and stop at a hash' },
+          { label: 'Which scanner findings are real?', prompt: 'Work through the AI Gauntlet findings: which of them has a real effect?' },
+          { label: 'Can the model be copied?', prompt: 'Can the price assistant be copied with 18 questions?' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'cloud_iam',
+    title: 'Cloud IAM',
+    items: [
+      {
+        suggestions: [
+          { label: 'Who does this key belong to?', prompt: 'Who does the cloud key in uploads/ belong to, and in which account? Our account is <account id>' },
+          { label: 'What may this identity do?', prompt: 'What may the identity in uploads/ do in our account <account id>? Ask for its rights only, change nothing' },
+          { label: 'Can it become a stronger one?', prompt: 'Could the identity in uploads/ become a stronger identity in our account <account id>? Show the right, the policy that gives it, and what stands in the way' },
+          { label: 'Does the limit hold?', prompt: 'Does the permissions boundary or the condition on the identity in uploads/ really hold in our account <account id>?' },
+          { label: 'Which rights are too much?', prompt: 'Which rights of the service account in uploads/ are not needed for its job in our project <project id>?' },
+          { label: 'What will the owner see?', prompt: 'What will the owner of the cloud account see in the log when you check this key?' },
         ],
       },
     ],

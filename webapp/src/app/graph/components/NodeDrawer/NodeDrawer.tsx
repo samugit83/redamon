@@ -5,9 +5,11 @@ import { AlertTriangle, ArrowLeft, Bot, Check, Copy, Trash2 } from 'lucide-react
 import { Drawer, ExternalLink, useToast } from '@/components/ui'
 import { trufflehogDisplayFields } from '@/lib/trufflehogDisplay'
 import { confirmedInGraph, endpointExposureFields, isRouteExposureFinding, routeExposureDisplayFields } from '@/lib/routeExposureDisplay'
+import { injectionPointDisplayFields, isInjectionPointFinding, parameterInjectionFields } from '@/lib/injectionPointDisplay'
 import { COVERAGE_STAMP_PROPERTIES, coverageLines, recordedCoverageModules } from '@/lib/coverageStamps'
 import { copyText } from '@/lib/copyText'
 import { muteableLabel } from '@/lib/muteTarget'
+import { agentProofInGraph } from '@/lib/triage/agentProof'
 import { dispositionText, readDisposition } from '@/lib/triage/disposition'
 import { agentEvidenceFromGraph, isAgentFinding } from '@/lib/triage/agentEvidence'
 import { AgentEvidenceBody, type OpenChat } from '../Triage/AgentEvidenceSection'
@@ -270,7 +272,9 @@ export function NodeDrawer({
 
   // Findings only: an asset or a reference node is never "reportable".
   const disposition = displayNode && muteableLabel([displayNode.type])
-    ? readDisposition(displayNode.properties)
+    ? readDisposition(displayNode.properties && {
+        ...displayNode.properties, agent_proof: agentProofInGraph(displayNode.id, graphData),
+      })
     : null
 
   const agentEvidence = displayNode && isAgentFinding(displayNode.properties, displayNode.type)
@@ -287,6 +291,14 @@ export function NodeDrawer({
       ? routeExposureDisplayFields(displayNode.properties ?? {}, confirmedInGraph(displayNode.id, graphData?.links))
       : displayNode.type === 'Endpoint'
         ? endpointExposureFields(displayNode.properties ?? {})
+        : []
+
+  const injectionPoint = !displayNode
+    ? []
+    : isInjectionPointFinding(displayNode.type, displayNode.properties)
+      ? injectionPointDisplayFields(displayNode.properties ?? {}, confirmedInGraph(displayNode.id, graphData?.links))
+      : displayNode.type === 'Parameter'
+        ? parameterInjectionFields(displayNode.properties ?? {})
         : []
 
   const drawerTitle = node
@@ -545,6 +557,18 @@ export function NodeDrawer({
             <div className={styles.section} data-testid="route-exposure-section">
               <h3 className={styles.sectionTitleProperties}>Route exposure</h3>
               {routeExposure.map(({ label, value }) => (
+                <div key={label} className={styles.propertyRow}>
+                  <span className={styles.propertyKey}>{label}</span>
+                  <span className={`${styles.propertyValue} ${styles.proseValue}`}>{value}</span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {injectionPoint.length > 0 && (
+            <div className={styles.section} data-testid="injection-point-section">
+              <h3 className={styles.sectionTitleProperties}>Injection point</h3>
+              {injectionPoint.map(({ label, value }) => (
                 <div key={label} className={styles.propertyRow}>
                   <span className={styles.propertyKey}>{label}</span>
                   <span className={`${styles.propertyValue} ${styles.proseValue}`}>{value}</span>

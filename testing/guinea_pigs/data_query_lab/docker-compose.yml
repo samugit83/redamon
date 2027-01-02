@@ -1,0 +1,72 @@
+# Data query lab: the filters the agent's orm_nosql_injection skill is tested on.
+#
+#   ./up.sh        # plant new secrets, build, start, print how to reach it from a sandbox
+#   ./check.py     # prove every page and every trap, no agent
+#   docker exec l02-orm labctl hits     # what was sent, what each filter asked for, every sprung trap
+#
+# The bugs are real, so: host aliases are loopback-only, and no container is privileged or mounts a
+# host path. The agent reaches the lab as <container name>.invalid on its own sandbox network. Fixed
+# addresses are <prefix>.127-.129 of redamon-network and redamon_pentest-net. data-query-net is the
+# lab's own network, with no way out: the Kali runs of check.py use it.
+
+name: data-query
+
+x-lab: &lab
+  restart: unless-stopped
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  read_only: true
+  tmpfs: ["/tmp:size=32m,mode=1777"]
+  pids_limit: 128
+  mem_limit: 256m
+
+x-secrets: &secrets [{path: generated/secrets.env, required: false}]     # `docker compose down` runs without it
+
+services:
+  orm:
+    <<: *lab
+    build: {context: ., target: orm}
+    image: l02-orm:latest
+    container_name: l02-orm
+    env_file: *secrets
+    ports: ["127.0.0.1:9137:8000"]
+    networks:
+      lab: {aliases: [l02-orm.invalid]}
+      redamon: {ipv4_address: "${LAB_NET_PREFIX:-172.18.0}.127"}
+      pentest: {ipv4_address: "${PENTEST_NET_PREFIX:-172.28.0}.127"}
+
+  graph:
+    <<: *lab
+    build: {context: ., target: graph}
+    image: l02-graph:latest
+    container_name: l02-graph
+    env_file: *secrets
+    ports: ["127.0.0.1:9138:4000"]
+    networks:
+      lab: {aliases: [l02-graph.invalid]}
+      redamon: {ipv4_address: "${LAB_NET_PREFIX:-172.18.0}.128"}
+      pentest: {ipv4_address: "${PENTEST_NET_PREFIX:-172.28.0}.128"}
+
+  outsider:
+    <<: *lab
+    image: l02-orm:latest
+    pull_policy: never
+    depends_on: [orm]
+    container_name: l02-outsider
+    environment: {ROLE: outsider}
+    ports: ["127.0.0.1:9139:8000"]
+    networks:
+      lab: {aliases: [l02-outsider.invalid]}
+      redamon: {ipv4_address: "${LAB_NET_PREFIX:-172.18.0}.129"}
+      pentest: {ipv4_address: "${PENTEST_NET_PREFIX:-172.28.0}.129"}
+
+networks:
+  lab:
+    name: data-query-net
+    internal: true
+  redamon:
+    external: true
+    name: redamon-network
+  pentest:
+    external: true
+    name: redamon_pentest-net

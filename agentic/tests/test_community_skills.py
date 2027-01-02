@@ -14,7 +14,7 @@ Layered as:
                real directory and confirms the new skill is discoverable with
                a sensible auto-description.
 - Regression:  tool_registry imports cleanly + kali_shell description references
-               both sstimap and tplmap; classification.build_classification_prompt
+               sstimap and not tplmap; classification.build_classification_prompt
                still works when SSTI is plugged in as a user_skill.
 - Smoke:       Dockerfile reference to /opt/tplmap is present and the wrapper
                install layer is well-formed.
@@ -438,7 +438,7 @@ class TestCommunitySkillsEndpointReplay(unittest.TestCase):
 
 
 # ============================================================================
-# REGRESSION: tool_registry imports + tplmap documentation present
+# REGRESSION: tool_registry imports + SSTI tool documentation
 # ============================================================================
 
 class TestToolRegistryRegression(unittest.TestCase):
@@ -446,27 +446,27 @@ class TestToolRegistryRegression(unittest.TestCase):
         from prompts.tool_registry import TOOL_REGISTRY  # noqa: WPS433
         self.assertIn("kali_shell", TOOL_REGISTRY)
 
-    def test_kali_shell_mentions_sstimap_and_tplmap(self):
+    def test_kali_shell_offers_sstimap_and_not_the_broken_tplmap(self):
+        """The image's tplmap dies on import (no yaml, no telnetlib,
+        collections.Mapping), so the model must not be sent to it."""
         from prompts.tool_registry import TOOL_REGISTRY
         kali_desc = TOOL_REGISTRY["kali_shell"]["description"]
         self.assertIn("sstimap", kali_desc,
                       "kali_shell description must still document sstimap")
-        self.assertIn("tplmap", kali_desc,
-                      "kali_shell description must document the newly added tplmap")
+        self.assertNotIn("tplmap", kali_desc)
 
     def test_tool_registry_descriptions_are_well_formed(self):
         """No tool description may contain em dashes (project rule)."""
         from prompts.tool_registry import TOOL_REGISTRY
         # We are intentionally permissive here -- some legacy entries do contain
-        # em dashes. We only enforce that the kali_shell entry, which we just
-        # edited, is clean of em dashes in the tplmap section we added.
+        # em dashes. We only enforce that the SSTI part of the kali_shell entry
+        # is clean of them.
         kali_desc = TOOL_REGISTRY["kali_shell"]["description"]
-        # tplmap mention sits between 'sstimap' and 'ysoserial'
         ssti_idx = kali_desc.index("sstimap")
         yso_idx = kali_desc.index("ysoserial")
         ssti_section = kali_desc[ssti_idx:yso_idx]
         self.assertNotIn("\u2014", ssti_section,
-                         "Newly added tplmap section must not contain em dashes")
+                         "The SSTI part must not contain em dashes")
 
     def test_kali_shell_documents_web_exploitation_accelerators(self):
         """The @Shafranpackeer skills call clairvoyance/smuggler/h2csmuggler via
@@ -551,12 +551,12 @@ class TestClassificationPromptRegression(unittest.TestCase):
 
 
 # ============================================================================
-# SMOKE: Dockerfile + tool_registry stay in sync about tplmap
+# SMOKE: the Dockerfile installs what the community skills call
 # ============================================================================
 
 class TestDockerfileSmoke(unittest.TestCase):
     """Light-weight checks on the Kali Dockerfile so we catch sync drift
-    between the skill workflow, the tool_registry entry, and the install."""
+    between the skill workflow and the install."""
 
     @classmethod
     def setUpClass(cls):

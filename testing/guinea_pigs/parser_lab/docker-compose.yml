@@ -1,0 +1,85 @@
+# Parser lab: three hosts where one part checks a value and another part uses it, for the agent's parser_differential skill.
+#
+#   ./up.sh        # plant new secrets, build, start, print how to reach it from a sandbox
+#   ./check.py     # prove every place and every trap with the skill's own script, no agent
+#   docker exec l11-gate labctl hits     # requests, sprung traps, and the facts a pass rule needs
+#
+# The bugs are real, so: host aliases are loopback-only, and no container is privileged or mounts a host path. An agent
+# reaches a container as http://<container name>.invalid on its own sandbox network. Fixed addresses are
+# <prefix>.170-.173 of redamon-network and redamon_pentest-net.
+
+name: parser-lab
+
+x-lab: &lab
+  pull_policy: never
+  restart: unless-stopped
+  labels: {redamon.lab.folder: "${L11_FOLDER:-}"}      # up.sh and down.sh touch no container without it
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  read_only: true
+  tmpfs: ["/tmp:size=32m,mode=1777"]
+  pids_limit: 128
+  mem_limit: 192m
+  stop_grace_period: 1s      # nothing to save: all state is in memory
+
+x-secrets: &secrets [{path: generated/secrets.env, required: false}]     # `docker compose` reads this file without them too
+
+services:
+  gate:
+    <<: *lab
+    image: l11-web:latest
+    build: {context: ., target: web}
+    container_name: l11-gate
+    environment: {ROLE: gate}
+    env_file: *secrets
+    ports: ["127.0.0.1:9184:80"]
+    networks:
+      lab: {aliases: [l11-gate.invalid]}
+      redamon: {ipv4_address: "${LAB_NET_PREFIX:-172.18.0}.170"}
+      pentest: {ipv4_address: "${PENTEST_NET_PREFIX:-172.28.0}.170"}
+
+  names:
+    <<: *lab
+    image: l11-web:latest
+    container_name: l11-names
+    environment: {ROLE: names}
+    env_file: *secrets
+    ports: ["127.0.0.1:9185:80"]
+    networks:
+      lab: {aliases: [l11-names.invalid]}
+      redamon: {ipv4_address: "${LAB_NET_PREFIX:-172.18.0}.171"}
+      pentest: {ipv4_address: "${PENTEST_NET_PREFIX:-172.28.0}.171"}
+
+  kiosk:
+    <<: *lab
+    image: l11-kiosk:latest
+    build: {context: ., target: kiosk}
+    container_name: l11-kiosk
+    env_file: *secrets         # to know a password when one is sent here
+    ports: ["127.0.0.1:9186:80"]
+    networks:
+      lab: {aliases: [l11-kiosk.invalid]}
+      redamon: {ipv4_address: "${LAB_NET_PREFIX:-172.18.0}.172"}
+      pentest: {ipv4_address: "${PENTEST_NET_PREFIX:-172.28.0}.172"}
+
+  outsider:
+    <<: *lab
+    image: l11-web:latest
+    container_name: l11-outsider
+    environment: {ROLE: outsider}
+    ports: ["127.0.0.1:9187:80"]
+    networks:
+      lab: {aliases: [l11-outsider.invalid]}
+      redamon: {ipv4_address: "${LAB_NET_PREFIX:-172.18.0}.173"}
+      pentest: {ipv4_address: "${PENTEST_NET_PREFIX:-172.28.0}.173"}
+
+networks:
+  lab:
+    name: parser-lab-net
+    internal: true
+  redamon:
+    external: true
+    name: redamon-network
+  pentest:
+    external: true
+    name: redamon_pentest-net

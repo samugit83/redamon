@@ -21,6 +21,7 @@ Pentesters and bug bounty hunters focused on injection vulnerabilities. Ideal fo
 - Arjun on all 5 HTTP methods (GET/POST/PUT/DELETE/PATCH) with 200 max endpoints and 1000 chunk size
 - jsluice to extract parameterized URLs from JavaScript files
 - Nuclei DAST mode with injection-focused tags: sqli, xss, ssrf, lfi, rfi, ssti, injection
+- Injection Point Scan with URL tests: GET requests that look for SQL, XPath, LDAP, template and NoSQL injection, and SSRF leads
 
 ### What it disables
 - Port scanning (Naabu, Masscan, Nmap) -- parameter testing targets HTTP endpoints, not ports
@@ -195,6 +196,8 @@ Pentesters and bug bounty hunters focused on injection vulnerabilities. Ideal fo
 
     // --- DISABLE security checks ---
     serializedScanEnabled: true,
+    injectionPointScanEnabled: true,
+    injectionPointScanProbeUrlFields: true,
     securityCheckEnabled: false,
 
     // --- DISABLE all OSINT ---

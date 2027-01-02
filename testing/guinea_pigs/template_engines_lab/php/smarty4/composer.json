@@ -1,0 +1,11 @@
+{
+    "name": "lab/template-engines-smarty4",
+    "description": "Smarty 4 lives in its own vendor folder: both majors in one autoloader would clash.",
+    "require": {
+        "smarty/smarty": "4.5.5"
+    },
+    "config": {
+        "audit": { "block-insecure": false },
+        "allow-plugins": false
+    }
+}

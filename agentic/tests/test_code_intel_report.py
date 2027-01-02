@@ -1,6 +1,8 @@
 """The white-box report requirements reach the final answer of every session that used tools: the
 full report AND the summary tier (a session that never reached exploitation, as every divergence
-does, read the code too). A black-box session's report prompt is unchanged (review 2026-11-28)."""
+does, read the code too). A black-box session's report prompt is unchanged (review 2026-11-28).
+
+And what every report prompt asks for as "discovered": never a password the operator gave."""
 import importlib
 import os
 import sys
@@ -56,3 +58,22 @@ class ReportTiers(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Divergences", white)
         black = await self._prompt(SUMMARY_STATE, code_session.ModeState())
         self.assertNotIn("WHITE-BOX", black)
+
+    async def test_a_password_the_operator_gave_is_not_a_discovered_credential(self):
+        """The report listed the operator's own test accounts, passwords included, as discovered."""
+        full = {**SUMMARY_STATE, "original_objective": "Test the lab shop as alice / lab-pass-1.",
+                "execution_trace": [{**SUMMARY_STATE["execution_trace"][0], "step_id": f"e{i}",
+                                     "phase": "exploitation"} for i in range(5)]}
+        self.assertEqual(report_mod.determine_response_tier(full["execution_trace"], "cve_exploit", {}, []),
+                         "full_report")
+        prompt = await self._prompt(full, code_session.ModeState())
+        [asked] = [line for line in prompt.splitlines() if "Discovered Credentials" in line]
+        self.assertIn("Only valid credentials this session found", asked)
+        self.assertIn("A password or token the operator gave, in the objective or in an answer, is not discovered: "
+                      "name its account by username only and print it nowhere in the report.", asked)
+
+    async def test_the_other_report_prompts_ask_for_no_credentials(self):
+        """Asking for them there needs the same rule about the operator's own passwords."""
+        for name in ("CONVERSATIONAL_RESPONSE_PROMPT", "SUMMARY_RESPONSE_PROMPT"):
+            with self.subTest(prompt=name):
+                self.assertNotRegex(getattr(report_mod, name).lower(), r"credential|password")

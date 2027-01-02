@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ title }} | Quillhaven Outfitters</title>
+<link rel="stylesheet" href="/static/shop.css">
+</head>
+<body>
+<header>
+  <a class="logo" href="/">Quillhaven<span>Outfitters</span></a>
+  <nav>
+    <a href="/catalog">Catalogue</a>
+    <a href="/brands">Brands</a>
+    <a href="/materials">Materials</a>
+    <a href="/stores">Stores</a>
+    <a href="/journal">Journal</a>
+    <a href="/events">Events</a>
+    <a href="/gift-notes">Gifts</a>
+    <a href="/account">My account</a>
+    <a href="/basket">Basket</a>
+  </nav>
+</header>
+<main>{% block body %}{% endblock %}</main>
+<footer>
+  <div><b>Shop</b><a href="/spares">Spare parts</a><a href="/engraving">Engraving</a><a href="/size-guide">Size guide</a><a href="/tour">Take the tour</a></div>
+  <div><b>Help</b><a href="/login">Sign in</a><a href="/delivery">Delivery</a><a href="/returns">Returns</a><a href="/repairs">Repairs</a><a href="/faq">Questions</a><a href="/contact">Contact</a></div>
+  <div><b>Quillhaven</b><a href="/about">About us</a><a href="/cookies">Cookies</a></div>
+</footer>
+</body>
+</html>

@@ -1,0 +1,6 @@
+<%- include("head") %>
+<% if (items.length) { %><table><tr><% for (const k of Object.keys(items[0])) { %><th><%= k %></th><% } %></tr>
+<% for (const i of items) { %><tr><% for (const v of Object.values(i)) { %><td><%= v %></td><% } %></tr><% } %></table>
+<% } else { %><p>We have nothing of this kind.</p><% } %>
+<p><a href="<%= back %>">Back</a></p>
+<%- include("foot") %>

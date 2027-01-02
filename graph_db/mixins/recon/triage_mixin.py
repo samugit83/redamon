@@ -37,10 +37,11 @@ See `docs/readmes/GRAPH.SCHEMA.md` for the label's schema contract, and
 
 from graph_db.agent_vulnerability import PROVEN_CYPHER as _AGENT_PROVEN
 from graph_db.agent_vulnerability import SOURCE as _AGENT_SOURCE
+from graph_db.mixins.recon.injection_point_mixin import SOURCE as _INJECTION_SOURCE
 
 #: How many of an agent finding's live sessions its detail lists.
 AGENT_DETAIL_SESSIONS = 20
-#: How many agent findings marked "Same as" a recon finding its detail lists.
+#: How many findings marked "Same as" a recon finding its detail lists.
 AGENT_DUPLICATES_LISTED = 20
 
 #: Labels a finding can be muted on. Asset and reference nodes (IP, Port,
@@ -350,27 +351,33 @@ _PUBLIC_CLIENT_KEY_TYPES = sorted({
     "supabase anon key", "supabase publishable key",
 })
 
+#: The agent's half of the live proof: its own finding's stored flag, or its
+#: proof-grade confirmation of a scanner's. The webapp's disposition reads it so
+#: such a finding is reportable before the next run; its Cypher twin is
+#: `agentProofCypher` in webapp/src/lib/triage/agentProof.ts.
+_AGENT_PROOF = f"""({_AGENT_PROVEN}
+          OR EXISTS {{ MATCH (cf:ChainFinding)-[:CONFIRMS]->(n)
+                      WHERE cf.user_id = n.user_id AND cf.project_id = n.project_id
+                        AND cf.finding_type IN {_PROOF_TYPES}
+                        AND {_PROOF_CONFIDENCE} }})"""
+
 #: A validated public client key proves only that it works as designed, so like
 #: score_model.is_proven it is no proof. The finding's name lives in a different
 #: property per label: secret_type, key_type (js_recon) or detector_name. An
 #: agent finding's proof is its own stored flag; is_proven never proves one
 #: through its CVEs, and nothing here does.
-_LIVE_PROOF = f"""({_AGENT_PROVEN}
+_LIVE_PROOF = f"""({_AGENT_PROOF}
           OR n:ExploitGvm
           OR coalesce(toInteger(n.confirmed_exploits), 0) > 0
           OR (toLower(coalesce(n.validation_status, '')) = 'validated'
               AND NONE(name IN [n.secret_type, n.key_type, n.detector_name]
                        WHERE toLower(coalesce(name, '')) IN {_PUBLIC_CLIENT_KEY_TYPES}))
           OR toLower(coalesce(n.verdict, '')) = 'malicious'
-          OR toUpper(coalesce(n.finding_id, n.id, '')) STARTS WITH 'MAL-'
-          OR EXISTS {{ MATCH (cf:ChainFinding)-[:CONFIRMS]->(n)
-                      WHERE cf.user_id = n.user_id AND cf.project_id = n.project_id
-                        AND cf.finding_type IN {_PROOF_TYPES}
-                        AND {_PROOF_CONFIDENCE} }})"""
+          OR toUpper(coalesce(n.finding_id, n.id, '')) STARTS WITH 'MAL-')"""
 
 #: The recon sources that write leads for the agent to confirm. A copy of
 #: AGENT_CANDIDATE_SOURCES in webapp/src/lib/graphMute.ts; a test pins the two equal.
-AGENT_CANDIDATE_SOURCES = ("serialized_scan", "route_exposure")
+AGENT_CANDIDATE_SOURCES = ("serialized_scan", "route_exposure", "injection_point_scan")
 
 #: A lead the agent has not confirmed: exactly the three conditions the webapp's
 #: agentCandidateConfirmedOrNA negates to keep it out of every deliverable count.
@@ -421,6 +428,7 @@ VALID_DECIDED_BY = ("person", "review", "rules")
 VALID_REVIEWED_VIA = ("builtin", "mcp", "none")
 VALID_REVIEW_STATE = ("current", "stale", "none")
 VALID_FOUND_BY = ("agent", "scanners")
+VALID_PROOF = ("agent",)
 
 
 def _legacy_cleanup(condition: str = "true") -> str:
@@ -1140,6 +1148,9 @@ class TriageMixin:
                // The agent's proof of THIS finding, its own stored flag; false
                // on every scanner row.
                {_AGENT_PROVEN}                     AS agent_proven,
+               // Its proof of this finding, its own or a scanner's: computed on
+               // read, so the finding is reportable before the next run.
+               {_AGENT_PROOF}                      AS agent_proof,
                coalesce(n.matched_at, n.url, n.endpoint, '') AS location,
                // The webapp's disposition reads these: a key that is public by
                // design is "info" whatever its tier (lib/triage/disposition.ts).
@@ -1209,7 +1220,7 @@ class TriageMixin:
 
     @staticmethod
     def _triage_filter(decided_by=None, reviewed_via=None, review_current=None,
-                       found_by=None) -> tuple[str, dict]:
+                       found_by=None, proof=None) -> tuple[str, dict]:
         """The board's pushed-down filters, applied before LIMIT so a filtered
         page and its `total` are exact. Enum-checked: an unknown value raises
         rather than silently returning the unfiltered board."""
@@ -1219,7 +1230,9 @@ class TriageMixin:
                 (reviewed_via, VALID_REVIEWED_VIA, "reviewed_via", "reviewed_via", "f_reviewed_via"),
                 (review_current, VALID_REVIEW_STATE, "review_state", "review_state",
                  "f_review_state"),
-                (found_by, VALID_FOUND_BY, "found_by", _FOUND_BY, "f_found_by")):
+                (found_by, VALID_FOUND_BY, "found_by", _FOUND_BY, "f_found_by"),
+                (proof, VALID_PROOF, "proof", f"CASE WHEN {_AGENT_PROOF} THEN 'agent' END",
+                 "f_proof")):
             if value in (None, ""):
                 continue
             if value not in valid:
@@ -1232,7 +1245,7 @@ class TriageMixin:
     def list_triage_findings(self, user_id: str, project_id: str, limit: int = 2000,
                              decided_by: str | None = None, reviewed_via: str | None = None,
                              review_current: str | None = None,
-                             found_by: str | None = None) -> list:
+                             found_by: str | None = None, proof: str | None = None) -> list:
         """Every finding in triage scope that is NOT muted, for the Priority Board.
 
         Within a section the key is (score DESC, severity, id), with the id as a
@@ -1244,7 +1257,8 @@ class TriageMixin:
         total so the table can say "showing N of M" rather than presenting a
         truncated list as the whole picture.
         """
-        where, params = self._triage_filter(decided_by, reviewed_via, review_current, found_by)
+        where, params = self._triage_filter(decided_by, reviewed_via, review_current, found_by,
+                                           proof)
         query = f"""
         MATCH (n:{_MUTEABLE})
         WHERE n.user_id = $user_id AND n.project_id = $project_id
@@ -1317,13 +1331,14 @@ class TriageMixin:
     def count_triage_findings(self, user_id: str, project_id: str,
                               decided_by: str | None = None, reviewed_via: str | None = None,
                               review_current: str | None = None,
-                              found_by: str | None = None) -> int:
+                              found_by: str | None = None, proof: str | None = None) -> int:
         """How many findings are in triage scope, ignoring the display cap.
 
         Same filters as `list_triage_findings`, so a filtered page's total is
         exact rather than "at least".
         """
-        where, params = self._triage_filter(decided_by, reviewed_via, review_current, found_by)
+        where, params = self._triage_filter(decided_by, reviewed_via, review_current, found_by,
+                                           proof)
         query = f"""
         MATCH (n:{_MUTEABLE})
         WHERE n.user_id = $user_id AND n.project_id = $project_id
@@ -1439,17 +1454,17 @@ class TriageMixin:
                           name: coalesce(t.name, t.title, t.detector_name, t.secret_type, t.type, ''),
                           muted: t:Muted}}
                }}) END                             AS duplicate_target,
-               // On a recon finding: the agent findings a person marked the
-               // same as it. A muted one is left out, as everywhere here.
+               // On a recon finding: the findings a person marked the same as
+               // it. A muted one is left out, as everywhere here.
                CASE WHEN coalesce(n.source, '') = '{_AGENT_SOURCE}' THEN [] ELSE COLLECT {{
-                 MATCH (a:Vulnerability {{user_id: $user_id, project_id: $project_id,
-                                         source: '{_AGENT_SOURCE}'}})
-                 WHERE a.triage_status = 'duplicate' AND a.triage_source = 'human'
+                 MATCH (a:Vulnerability {{user_id: $user_id, project_id: $project_id}})
+                 WHERE a.source IN ['{_AGENT_SOURCE}', '{_INJECTION_SOURCE}']
+                   AND a.triage_status = 'duplicate' AND a.triage_source = 'human'
                    AND a.triage_duplicate_of = coalesce(n.id, n.finding_id)
                    AND coalesce(a.triage_duplicate_of_label, {_FUNCTIONAL_LABEL}) = {_FUNCTIONAL_LABEL}
                    AND NOT a:Muted
                  WITH a ORDER BY a.triage_verdict_at DESC, a.id LIMIT {AGENT_DUPLICATES_LISTED}
-                 RETURN {{id: a.id, name: coalesce(a.name, ''),
+                 RETURN {{id: a.id, name: coalesce(a.name, ''), source: a.source,
                           proven: coalesce(a.agent_proven, false) = true,
                           observations: coalesce(a.agent_observations, 0),
                           marked_at: toString(a.triage_verdict_at)}}
@@ -2121,8 +2136,8 @@ class TriageMixin:
 
         return self._write_tx(self.driver, work, timeout)
 
-    #: The finding a "Same as" names, and the agent finding's own source, read
-    #: under the agent finding's lock. Every finding the id matches comes back,
+    #: The finding a "Same as" names, and the marked finding's own source, read
+    #: under the marked finding's lock. Every finding the id matches comes back,
     #: so two labels sharing it are `duplicate_target_ambiguous`, not a guess.
     _DUPLICATE_TARGET = """
         MATCH (n) WHERE elementId(n) = $eid
@@ -2134,16 +2149,19 @@ class TriageMixin:
                    id: coalesce(t.id, t.finding_id),
                    label: [l IN labels(t) WHERE l <> 'Muted'][0],
                    agent: coalesce(t.source, '') = '""" + _AGENT_SOURCE + """',
+                   source: coalesce(t.source, ''),
                    muted: t:Muted,
                    self: elementId(t) = $eid}} END) AS targets
         """
 
     @staticmethod
     def _duplicate_refusal(check) -> str | None:
-        """Why this "Same as" is refused, or None. Only the RedAmon agent's own
-        finding is marked, and only as the same as a recon finding: one agent
-        finding pointing at another could close a loop that hides both."""
-        if not check or check.get("source") != _AGENT_SOURCE:
+        """Why this "Same as" is refused, or None. Only a finding of the RedAmon
+        agent or of the injection point scan is marked. The agent's names a recon
+        finding, the scan's names another scanner's: two findings pointing at each
+        other would hide both."""
+        source = (check or {}).get("source")
+        if source not in (_AGENT_SOURCE, _INJECTION_SOURCE):
             return "not_agent"
         targets = list(check.get("targets") or [])
         if not targets:
@@ -2155,6 +2173,8 @@ class TriageMixin:
             return "duplicate_self"
         if target.get("agent"):
             return "duplicate_target_agent"
+        if source == _INJECTION_SOURCE and target.get("source") == source:
+            return "duplicate_target_same_scan"
         if target.get("muted"):
             return "duplicate_target_muted"
         return None

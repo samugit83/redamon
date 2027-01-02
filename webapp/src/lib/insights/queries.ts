@@ -20,12 +20,13 @@ import { DECLARED_ONLY } from '@/lib/declaredOnly'
 import { currentDns } from '@/lib/graph/forwardDns'
 import { ipVersionIs } from '@/lib/ipVersion'
 import { MUTEABLE_FINDING_LABELS } from '@/lib/mcp/findingLabels'
+import { agentProofCypher, proofChainFinding } from '@/lib/triage/agentProof'
 import { dispositionCypher } from '@/lib/triage/disposition'
 import { reportCountable } from '@/lib/triage/reportable'
 import { BOARD_PARENT_RELS, boardHostCypher, decidedByCypher, personDecidedCypher, sectionCypher } from '@/lib/triage/boardCypher'
 import { publicClientKeyCypher } from '@/lib/secrets/publicClientKeys'
 import { COVERAGE_MODULES, COVERAGE_STATUSES } from '@/lib/coverageStamps'
-import { AGENT_SOURCE, PROOF_DEFAULT_CONFIDENCE, PROOF_MIN_CONFIDENCE, PROOF_TYPES } from './vocab'
+import { AGENT_SOURCE } from './vocab'
 
 /** The tenant of a read: the project and its owner. */
 export interface TenantKeys {
@@ -353,11 +354,11 @@ export function reconGapsCypher(): string {
 
 // ── Insights only: CVEs ──────────────────────────────────────────────────────
 
-/** A ChainFinding that proves what it touches (score_model.is_proven, fact_queries "proof"). */
-export function proofChainFinding(cf: string): string {
-  checked(cf)
-  return `${cf}.finding_type IN [${PROOF_TYPES.map(t => `'${t}'`).join(', ')}] ` +
-    `AND coalesce(toInteger(${cf}.confidence), ${PROOF_DEFAULT_CONFIDENCE}) >= ${PROOF_MIN_CONFIDENCE}`
+export { proofChainFinding }
+
+/** Proven, as the Reportable card counts it: the stored tier rule, or the agent's proof read live. */
+function provenCypher(v: string): string {
+  return `(coalesce(${checked(v)}.triage_tier_rule, '') = 'proven' OR ${agentProofCypher(v)})`
 }
 
 /**
@@ -437,14 +438,14 @@ export function techHostsCypher(): string {
 }
 
 /**
- * The counted findings whose STORED tier rule is "proven" (the basis the
+ * The counted findings that are proven (`provenCypher`, the basis the
  * Reportable card counts on), each with where its proof came from, the way
  * score_model.is_proven finds it. Names and locations only, never a
  * display-only property.
  */
 export function proofEvidenceCypher(): string {
   return `MATCH (n:${FINDING_LABEL_EXPR}) WHERE ${counted('n')}
-       AND coalesce(n.triage_tier_rule, '') = 'proven'
+       AND ${provenCypher('n')}
      WITH n, ${dispositionCypher('n')} AS disposition WHERE disposition <> 'excluded'
      OPTIONAL MATCH (cf:ChainFinding)-[:CONFIRMS]->(n) WHERE ${tenant('cf')} AND ${proofChainFinding('cf')}
      WITH n, collect(cf)[0] AS cf
@@ -568,7 +569,7 @@ export function openHostsCypher(): string {
 /** The size of the proof-evidence set, uncapped (the Overview's "proof recorded on the target"). */
 export function proofEvidenceCountCypher(): string {
   return `MATCH (n:${FINDING_LABEL_EXPR}) WHERE ${counted('n')}
-       AND coalesce(n.triage_tier_rule, '') = 'proven' AND ${dispositionCypher('n')} <> 'excluded'
+       AND ${provenCypher('n')} AND ${dispositionCypher('n')} <> 'excluded'
      RETURN count(n) AS total`
 }
 

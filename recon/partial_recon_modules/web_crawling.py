@@ -48,6 +48,7 @@ def run_katana(config: dict) -> None:
     from recon.helpers.resource_enum import (
         run_katana_crawler,
         pull_katana_docker_image,
+        merge_script_calls,
         organize_endpoints,
     )
 
@@ -206,6 +207,7 @@ def run_katana(config: dict) -> None:
     for base_url, base_data in organized_data['by_base_url'].items():
         for path, endpoint in base_data['endpoints'].items():
             endpoint['sources'] = ['katana']
+    merge_script_calls(organized_data.get('script_pages') or [], organized_data['by_base_url'])
 
     # Build resource_enum result structure (same shape as full pipeline output)
     result = dict(recon_data)
@@ -321,6 +323,7 @@ def run_hakrawler(config: dict) -> None:
     from recon.helpers.resource_enum import (
         run_hakrawler_crawler,
         pull_hakrawler_docker_image,
+        merge_script_calls,
         organize_endpoints,
     )
 
@@ -485,6 +488,7 @@ def run_hakrawler(config: dict) -> None:
     for base_url, base_data in organized_data['by_base_url'].items():
         for path, endpoint in base_data['endpoints'].items():
             endpoint['sources'] = ['hakrawler']
+    merge_script_calls(organized_data.get('script_pages') or [], organized_data['by_base_url'])
 
     # Build resource_enum result structure (same as full pipeline output)
     result = dict(recon_data)

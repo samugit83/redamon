@@ -1,0 +1,2 @@
+registry=http://l06-registry.invalid:4873/
+//l06-registry.invalid:4873/:_authToken=@@REGISTRY_TOKEN@@

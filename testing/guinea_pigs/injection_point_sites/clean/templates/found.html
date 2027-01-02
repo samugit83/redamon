@@ -1,0 +1,5 @@
+{% extends "layout.html" %}
+{% block body %}
+<form action="{{ action }}"><label>{{ label }} <input name="{{ field }}" value="{{ value }}"></label><button>Find</button></form>
+{% if asked %}<p>You asked for {{ asked }}.</p>{% if rows %}<table>{% for r in rows %}<tr>{% for c in r %}<td>{{ c }}</td>{% endfor %}</tr>{% endfor %}</table>{% else %}<p>Nobody by that name.</p>{% endif %}{% endif %}
+{% endblock %}

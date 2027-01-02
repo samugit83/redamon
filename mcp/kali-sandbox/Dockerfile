@@ -545,6 +545,24 @@ RUN retry git clone https://github.com/BishopFox/h2csmuggler.git /opt/h2csmuggle
 # Ensure ProjectDiscovery Go httpx wins over Python httpx CLI wrapper in PATH
 RUN ln -sf /root/go/bin/httpx /opt/venv/bin/httpx
 
+# Repairs for tools that start but fail in use: jwt_tool on Python 3.14, ysoserial
+# on Java 17+, commix without a terminal. Kept here, not beside each install: an
+# edit up there re-runs the later apt layers, and Kali packages cannot be pinned.
+# The jwt_tool link goes first, or the write would follow it into jwt_tool.py; its
+# wrapper exits 0 because jwt_tool exits 1 on success, and kali_shell then drops stdout.
+RUN set -e; \
+    sed -i 's/configparser.ConfigParser(allow_no_value=True)/configparser.ConfigParser(allow_no_value=True, delimiters=("=",))/' /opt/jwt_tool/jwt_tool.py; \
+    grep -q 'delimiters=("=",)' /opt/jwt_tool/jwt_tool.py; \
+    rm -f /usr/local/bin/jwt_tool; \
+    printf '#!/bin/sh\n[ -s "$HOME/.jwt_tool/jwtconf.ini" ] || python3 /opt/jwt_tool/jwt_tool.py >/dev/null 2>&1\npython3 /opt/jwt_tool/jwt_tool.py "$@"\nexit 0\n' > /usr/local/bin/jwt_tool; \
+    o=''; for p in java.base/java.util java.base/java.net java.base/sun.reflect.annotation \
+      java.xml/com.sun.org.apache.xalan.internal.xsltc.trax java.xml/com.sun.org.apache.xalan.internal.xsltc.runtime \
+      java.sql.rowset/com.sun.rowset java.rmi/java.rmi.server java.rmi/sun.rmi.server java.rmi/sun.rmi.transport; \
+      do o="$o --add-opens=$p=ALL-UNNAMED"; done; \
+    printf '#!/bin/sh\nexec java%s -jar /usr/share/ysoserial/ysoserial.jar "$@"\n' "$o" > /usr/local/bin/ysoserial; \
+    printf '#!/bin/sh\nexec /usr/bin/commix --ignore-stdin --answers=shell=n "$@"\n' > /usr/local/bin/commix; \
+    chmod +x /usr/local/bin/jwt_tool /usr/local/bin/ysoserial /usr/local/bin/commix
+
 # Create directories
 RUN mkdir -p /opt/mcp_servers /opt/output
 

@@ -1558,6 +1558,62 @@ class RouteExposureAssessRequest(BaseModel):
     project_id: Optional[str] = None
 
 
+class _InjectionField(BaseModel):
+    # Names, shapes and closed words. An extra key is refused, so a value, a login or
+    # one of recon's own conclusions can never be added here without a change on both sides.
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=128)
+    path: str = Field(min_length=1, max_length=200)
+    method: Literal["GET", "POST", "PUT", "PATCH", "DELETE"] = "GET"
+    position: Literal["query", "body"] = "query"
+    type: Literal["string", "integer", "number", "boolean", "email", "url", "path", "datetime", "array",
+                  "object", "other"] = "other"
+    hidden: bool = False
+    from_form: bool = False
+
+
+class InjectionFieldItem(_InjectionField):
+    category: Literal["id_params", "file_params", "search_params", "auth_params", "redirect_params",
+                      "command_params", "other"] = "other"
+    required: bool = False
+    declared_only: bool = False
+
+
+class InjectionFieldRankRequest(BaseModel):
+    fields: List[InjectionFieldItem] = Field(min_length=1, max_length=400)
+    user_id: Optional[str] = None
+    project_id: Optional[str] = None
+
+
+class InjectionErrorItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    text: str = Field(min_length=1, max_length=1500)
+    status: int = Field(default=0, ge=0, le=999)
+    normal_status: int = Field(default=0, ge=0, le=999)
+    content_class: Literal["json", "html", "text", "xml", "other"] = "other"
+    trigger: Literal["quote", "parenthesis", "template"] = "quote"
+
+
+class InjectionErrorReadRequest(BaseModel):
+    errors: List[InjectionErrorItem] = Field(min_length=1, max_length=20)
+    user_id: Optional[str] = None
+    project_id: Optional[str] = None
+
+
+class InjectionSsrfItem(_InjectionField):
+    reasons: List[Literal["name", "value_is_url", "declared_url", "route"]] = Field(
+        default_factory=list, max_length=4)
+    siblings: List[Annotated[str, Field(max_length=60)]] = Field(default_factory=list, max_length=20)
+
+
+class InjectionSsrfRankRequest(BaseModel):
+    leads: List[InjectionSsrfItem] = Field(min_length=1, max_length=20)
+    user_id: Optional[str] = None
+    project_id: Optional[str] = None
+
+
 @app.post("/jev/ffuf-base-paths", tags=["LLM"], dependencies=[Depends(require_master_or_job_credential)])
 async def jev_ffuf_base_paths(body: FfufBasePathsRequest, cred: Optional[dict] = Depends(require_master_or_job_credential)):
     import jev_hooks
@@ -1622,6 +1678,33 @@ async def jev_route_exposure_assess(body: RouteExposureAssessRequest, cred: Opti
         "route-exposure-assess", *_scan_ids(cred, body),
         len(body.candidates) * 2,
         lambda key: jev_hooks.route_exposure_assess(key, [c.model_dump() for c in body.candidates]),
+    )
+
+
+@app.post("/jev/injection-field-rank", tags=["LLM"], dependencies=[Depends(require_master_or_job_credential)])
+async def jev_injection_field_rank(body: InjectionFieldRankRequest, cred: Optional[dict] = Depends(require_master_or_job_credential)):
+    import jev_hooks
+    return await _run_jev(
+        "injection-field-rank", *_scan_ids(cred, body), len(body.fields),
+        lambda key: jev_hooks.injection_field_rank(key, [f.model_dump() for f in body.fields]),
+    )
+
+
+@app.post("/jev/injection-error-read", tags=["LLM"], dependencies=[Depends(require_master_or_job_credential)])
+async def jev_injection_error_read(body: InjectionErrorReadRequest, cred: Optional[dict] = Depends(require_master_or_job_credential)):
+    import jev_hooks
+    return await _run_jev(
+        "injection-error-read", *_scan_ids(cred, body), len(body.errors),
+        lambda key: jev_hooks.injection_error_read(key, [e.model_dump() for e in body.errors]),
+    )
+
+
+@app.post("/jev/injection-ssrf-rank", tags=["LLM"], dependencies=[Depends(require_master_or_job_credential)])
+async def jev_injection_ssrf_rank(body: InjectionSsrfRankRequest, cred: Optional[dict] = Depends(require_master_or_job_credential)):
+    import jev_hooks
+    return await _run_jev(
+        "injection-ssrf-rank", *_scan_ids(cred, body), len(body.leads),
+        lambda key: jev_hooks.injection_ssrf_rank(key, [l.model_dump() for l in body.leads]),
     )
 
 
@@ -4540,6 +4623,7 @@ _TRIAGE_FILTERS = {
     "reviewed_via": ("builtin", "mcp", "none"),
     "review_current": ("current", "stale", "none"),
     "found_by": ("agent", "scanners"),
+    "proof": ("agent",),
 }
 
 #: What an MCP mute is stamped with: the display prefix of the access token,
@@ -4752,6 +4836,7 @@ class GraphTriageRequest(BaseModel):
     reviewed_via: Optional[str] = None    # builtin | mcp | none
     review_current: Optional[str] = None  # current | stale | none
     found_by: Optional[str] = None        # agent | scanners
+    proof: Optional[str] = None           # agent: proved by the agent, its own or a scanner's
     #: `human_verdict` with status `duplicate` ("Same as"): the recon finding
     #: the agent's finding is the same as, and its label when the id is shared.
     duplicate_of: Optional[str] = None

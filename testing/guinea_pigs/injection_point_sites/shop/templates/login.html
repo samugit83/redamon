@@ -1,0 +1,4 @@
+{% extends "layout.html" %}{% set title = "Sign in" %}
+{% block body %}<h1>Sign in</h1>{% if failed %}<p class="note">Email and password do not match.</p>{% endif %}
+<form method="post" action="/login"><label>Email <input name="email" type="email"></label><label>Password <input name="password" type="password"></label><button>Sign in</button></form>
+<p><a href="/password/forgot">Forgot your password?</a></p>{% endblock %}

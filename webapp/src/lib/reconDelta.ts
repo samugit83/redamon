@@ -31,14 +31,16 @@ export const IDENTITY_KEYS: Record<string, string[]> = {
   Technology: ['name'],
   BaseURL: ['url'],
   URL: ['url'],
-  Endpoint: ['url', 'method', 'path'],
-  Parameter: ['url', 'name', 'position'],
+  // A page, a field and a header mean something only on their host, and these nodes store it
+  // as `baseurl`. The same identity the graph merges them by.
+  Endpoint: ['baseurl', 'method', 'path'],
+  Parameter: ['baseurl', 'endpoint_path', 'name', 'position'],
   Vulnerability: ['template_id', 'matched_at', 'name'],
   CVE: ['id'],
   MitreData: ['cwe_id'],
   Capec: ['capec_id'],
   Certificate: ['cert_key', 'fingerprint_sha256', 'serial'],
-  Header: ['url', 'name'],
+  Header: ['baseurl', 'name'],
   DNSRecord: ['name', 'type', 'value'],
   Email: ['address'],
   // A urlscan Secret stores neither: its value's HMAC (or, without the key,
@@ -106,6 +108,18 @@ export const VOLATILE_PROPERTIES = new Set([
   // every finding without the finding itself changing (C20).
   ...TRIAGE_PROPERTIES,
   'muted_at',
+  // When and how often the injection point scan tested, not what it found: every
+  // run with a test switch on rewrites them. injection_result still counts.
+  'injection_tested_at',
+  'injection_posts_sent',
+  'injection_posts_first_at',
+  'injection_posts_last_at',
+  // Jev's opinion of a lead or of an error page, asked again in every scan and
+  // absent without Jev: neither is a change of the target.
+  'injection_jev_fetch',
+  'injection_jev_source',
+  'injection_jev_error',
+  'injection_jev_error_confidence',
   // Jev's confidence in a page's label drifts between scans of an unchanged
   // page; a change of the label itself (page_class) still counts.
   'page_class_confidence',

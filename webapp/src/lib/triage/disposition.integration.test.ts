@@ -18,6 +18,7 @@ import neo4j, { type Driver, type Session } from 'neo4j-driver'
 import vectors from './disposition.vectors.json'
 import { blockerCypher, disposition, dispositionCypher, queryDispositionSummary, readSideDisposition } from './disposition'
 import { agentCandidateConfirmedOrNA, notMuted } from '@/lib/graphMute'
+import { agentProofCypher } from './agentProof'
 import { MUTEABLE_FINDING_LABELS } from '@/lib/mcp/findingLabels'
 
 const URI = process.env.NEO4J_URI || 'bolt://localhost:7687'
@@ -82,6 +83,59 @@ describe('TS/Cypher parity of disposition', () => {
     }
     expect(summary).toMatchObject(want)
     expect(new Map(summary!.blockers.map((b) => [b.blocker, b.count]))).toEqual(blockers)
+  })
+})
+
+/** The edge half of the agent's proof: no vector can hold it, so it gets nodes of its own. */
+describe("the agent's CONFIRMS, in Cypher and on the board row", () => {
+  const CPID = `${PID}_CF`
+  const CASES: { id: string; cf: Record<string, unknown> | null; proof: boolean; props?: Record<string, unknown>; want: string }[] = [
+    { id: 'none', cf: null, proof: false, want: 'candidate' },
+    { id: 'proof', cf: { finding_type: 'vulnerability_confirmed', confidence: 90 }, proof: true, want: 'reportable' },
+    { id: 'edge-70', cf: { finding_type: 'exploit_success', confidence: 70 }, proof: true, want: 'reportable' },
+    { id: 'guess-69', cf: { finding_type: 'vulnerability_confirmed', confidence: 69 }, proof: false, want: 'candidate' },
+    { id: 'no-confidence', cf: { finding_type: 'access_gained' }, proof: true, want: 'reportable' },
+    { id: 'not-a-proof-type', cf: { finding_type: 'configuration_found', confidence: 99 }, proof: false, want: 'candidate' },
+    { id: 'other-tenant', cf: { finding_type: 'exploit_success', confidence: 99, user_id: 'someone-else' }, proof: false, want: 'candidate' },
+    { id: 'stored-candidate', cf: { finding_type: 'exploit_success', confidence: 95 }, proof: true, want: 'reportable',
+      props: { triage_tier_rule: 'no rule placed this higher', triage_disposition: 'candidate', triage_blocker: 'unknown: controlled' } },
+    { id: 'person-false-positive', cf: { finding_type: 'exploit_success', confidence: 95 }, proof: true, want: 'excluded',
+      props: { triage_status: 'likely_noise', triage_source: 'human' } },
+    { id: 'gone', cf: { finding_type: 'exploit_success', confidence: 95 }, proof: true, want: 'excluded', props: { triage_state: 'gone' } },
+  ]
+
+  afterAll(async () => {
+    if (alive && session) await session.run('MATCH (n {project_id: $pid}) DETACH DELETE n', { pid: CPID })
+  })
+
+  test('each case, and a caller that already bound `cf` changes nothing', async (ctx) => {
+    if (!alive || !session) ctx.skip()
+    for (const c of CASES) {
+      await session!.run(
+        `CREATE (v:Vulnerability {id: $id, project_id: $pid, user_id: 'u', source: 'injection_point_scan', severity: 'medium'})
+         SET v += $props
+         FOREACH (c IN CASE WHEN $cf IS NULL THEN [] ELSE [$cf] END |
+           CREATE (x:ChainFinding {id: 'cf-' + $id, project_id: $pid, user_id: 'u'})-[:CONFIRMS]->(v) SET x += c)`,
+        { id: c.id, pid: CPID, props: c.props ?? {}, cf: c.cf },
+      )
+    }
+    const res = await session!.run(
+      `OPTIONAL MATCH (cf:ChainFinding {id: 'cf-none', project_id: $pid})
+       MATCH (v:Vulnerability {project_id: $pid})
+       RETURN v.id AS id, ${agentProofCypher('v')} AS proof, ${dispositionCypher('v')} AS disposition,
+              ${blockerCypher('v')} AS blocker, properties(v) AS props, cf IS NULL AS unbound`,
+      { pid: CPID },
+    )
+    const got = new Map(res.records.map((r) => [r.get('id') as string, r]))
+    expect(got.size).toBe(CASES.length)
+    for (const c of CASES) {
+      const r = got.get(c.id)!
+      expect(r.get('proof'), c.id).toBe(c.proof)
+      expect(r.get('disposition'), c.id).toBe(c.want)
+      // The board row: the same props with the computed answer.
+      expect(disposition({ ...(r.get('props') as Record<string, unknown>), agent_proof: r.get('proof') }), c.id)
+        .toEqual({ disposition: r.get('disposition'), blocker: r.get('blocker') })
+    }
   })
 })
 

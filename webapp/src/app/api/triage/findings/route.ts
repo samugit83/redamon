@@ -6,7 +6,7 @@ import { actionErrorResponse, parseBoardFilters } from '@/lib/triage/http'
 import { latestPublishedRunId, latestRunIdFrom } from '@/lib/triageRun'
 
 /**
- * GET /api/triage/findings?projectId=&decidedBy=&reviewedVia=&reviewCurrent=&foundBy=&facets=
+ * GET /api/triage/findings?projectId=&decidedBy=&reviewedVia=&reviewCurrent=&foundBy=&proof=&facets=
  *
  * The Priority Board: findings in triage scope, muted excluded, with the
  * filters applied in the graph before the cap (so `total` is exact), the

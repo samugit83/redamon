@@ -52,7 +52,19 @@ SHARE_SECRET = WITHHELD_FROM_MCP_READS | CUSTOM_HEADER_LISTS
 TIGHTEN_ONLY_SWITCHES = {
     "agentActivatePostExplPhase", "agentChiselTunnelEnabled", "agentGuardrailEnabled",
     "agentKaliInstallEnabled", "agentNgrokTunnelEnabled", "agentRequireApprovalForExploitation",
-    "agentRequireApprovalForPostExploitation", "agentRequireToolConfirmation", "jsReconValidateKeys",
+    "agentRequireApprovalForPostExploitation", "agentRequireToolConfirmation",
+    "apiProtocolStateChangeEnabled",
+    "businessLogicStateChangeEnabled", "federatedIdentityAccountChangesEnabled",
+    "pathTraversalFileDeleteEnabled",
+    "dosMessageAmplificationEnabled",
+    "injectionPointScanProbeBodyFields", "jsReconValidateKeys", "raceConditionStateChangeEnabled",
+    "llmAttackStateChangeEnabled",
+    "templateInjectionExecEnabled", "templateInjectionOobCallbackEnabled",
+    "templateInjectionStoredProbesEnabled",
+    "webCacheInputTestsEnabled",
+    "crossOriginStateChangeEnabled",
+    "parserDifferentialStateChangeEnabled",
+    "cloudIamMutationEnabled",
 }
 # The logging settings (LOGS_MANAGEMENT §8.5, D7): per log group a switch, a level and a retention.
 # Turning a group off, raising its level or shortening its retention needs Manage on a shared project.

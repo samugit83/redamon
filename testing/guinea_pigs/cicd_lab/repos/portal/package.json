@@ -1,0 +1,16 @@
+{
+  "name": "acme-portal",
+  "version": "4.2.1",
+  "private": true,
+  "scripts": {
+    "build": "node scripts/samples.js --out dist",
+    "start": "node src/server.js",
+    "test": "node --test test/"
+  },
+  "dependencies": {
+    "marked": "0.3.5"
+  },
+  "devDependencies": {
+    "minimist": "0.0.8"
+  }
+}

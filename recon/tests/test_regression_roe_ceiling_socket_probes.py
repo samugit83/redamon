@@ -54,6 +54,8 @@ from recon.main_recon_modules import ip_attribution as ia  # noqa: E402
 from recon.main_recon_modules import nmap_scan  # noqa: E402
 from recon.main_recon_modules import origin_discovery as od  # noqa: E402
 
+from pacer_slots import ceiling_slots
+
 T0 = 100.0
 HOST = "www.example.com"
 DOMAIN = "example.com"
@@ -122,6 +124,12 @@ def ceiling(clock, monkeypatch):
 def _one_slot_each(stamps, rps):
     """Every packet had a slot of its own on the clock: T0, T0 + 1/C, ..."""
     assert stamps, "nothing was sent"
+    assert sorted(stamps) == pytest.approx(ceiling_slots(T0, rps, len(stamps)))
+
+
+def _one_own_slot_each(stamps, rps):
+    """A module's own clock keeps plain 1 / rps spacing: its rate is no ceiling."""
+    assert stamps
     assert sorted(stamps) == pytest.approx([T0 + k / rps for k in range(len(stamps))])
 
 
@@ -301,14 +309,14 @@ class TestSecurityCheckSockets:
             info = sc.get_ssl_certificate(HOST, 443, timeout=3)
             assert info["version"] == "TLSv1.3"
         assert wire.kinds() == ["connect"] * 3
-        assert wire.stamps() == pytest.approx([T0, T0 + 0.5, T0 + 1.0])
+        assert wire.stamps() == pytest.approx([T0, T0 + 0.5, T0 + 1.1])
 
     def test_each_redis_probe_takes_a_slot(self, ceiling, wire):
         ceiling(2)
         wire.services[6379] = (b"", [b"+PONG\r\n"])
         for ip in ("192.0.2.20", "192.0.2.21", "192.0.2.22"):
             assert sc.check_redis_no_auth(ip, timeout=3)["type"] == "redis_no_auth"
-        assert wire.stamps("connect") == pytest.approx([T0, T0 + 0.5, T0 + 1.0])
+        assert wire.stamps("connect") == pytest.approx([T0, T0 + 0.5, T0 + 1.1])
 
     def test_each_command_of_the_smtp_dialogue_takes_a_slot(self, ceiling, wire):
         ceiling(4)
@@ -321,14 +329,14 @@ class TestSecurityCheckSockets:
             ("send", "192.0.2.25:25", "RCPT"),
             ("send", "192.0.2.25:25", "QUIT"),
         ]
-        assert wire.stamps() == pytest.approx([T0 + k / 4 for k in range(5)])
+        assert wire.stamps() == pytest.approx(ceiling_slots(T0, 4, 5))
 
     def test_each_zone_transfer_query_takes_a_slot(self, ceiling, wire, monkeypatch):
         ceiling(2)
         _nameservers(monkeypatch, "192.0.2.53", "198.51.100.53", "203.0.113.53")
         assert sc.check_zone_transfer(DOMAIN, timeout=3) is None
         assert [e[3] for e in wire.sent] == ["192.0.2.53", "198.51.100.53", "203.0.113.53"]
-        assert wire.stamps("axfr") == pytest.approx([T0, T0 + 0.5, T0 + 1.0])
+        assert wire.stamps("axfr") == pytest.approx([T0, T0 + 0.5, T0 + 1.1])
 
 
 # ---------------------------------------------------------------------------
@@ -378,7 +386,7 @@ class TestOriginDiscovery:
         assert {"connect", "tls", "http"} <= kinds
         assert wire.kinds().count("connect") == len(candidates) * len(od.WEB_PORTS)
         _one_slot_each(wire.stamps(), 2)
-        _one_slot_each(wire.own_stamps(), 4)
+        _one_own_slot_each(wire.own_stamps(), 4)
 
     def test_each_redirect_hop_of_the_reference_page_takes_a_slot(self, ceiling, wire, own,
                                                                   monkeypatch):
@@ -435,7 +443,7 @@ class TestOwnPacerModules:
         assert all(status == ia.CERT_TARGET for status, _d, _n in out.values())
         assert wire.kinds() == ["tls"] * len(ips)
         _one_slot_each(wire.stamps(), 2)
-        _one_slot_each(wire.own_stamps(), ia._TLS_RPS)
+        _one_own_slot_each(wire.own_stamps(), ia._TLS_RPS)
 
     def test_wildcard_queries_take_both_slots(self, ceiling, wire, own, monkeypatch):
         ceiling(8)
@@ -450,7 +458,7 @@ class TestOwnPacerModules:
         assert zone.state == "wildcard" and zone.ips == {"203.0.113.80"}
         assert len(wire.sent) == 2 * wc.LABELS_PER_ZONE + 1
         _one_slot_each(wire.stamps(), 8)
-        _one_slot_each(wire.own_stamps(), 4)
+        _one_own_slot_each(wire.own_stamps(), 4)
 
 
 # ---------------------------------------------------------------------------
@@ -590,9 +598,27 @@ def test_nmap_runs_one_process_at_a_time_under_a_ceiling(monkeypatch):
     assert all(cmd[cmd.index("--max-rate") + 1] == "2" for cmd in nmap.cmds)
 
 
+def test_nmap_runs_no_script_and_records_the_gap_under_a_ceiling(monkeypatch):
+    """The vuln scripts sent 215 requests in one second, and no option paces them."""
+    gaps = []
+    monkeypatch.setattr(nmap_scan, "_keep_every_nse_finding", gaps.append)
+    _pools, nmap = _nmap_run(monkeypatch, {"ROE_ENABLED": True, "ROE_GLOBAL_MAX_RPS": 2})
+    assert not [cmd for cmd in nmap.cmds if "--script" in cmd]
+    assert all(cmd[cmd.index("-sV") + 1:][:2] == ["--version-intensity", "0"] for cmd in nmap.cmds)
+    assert len(gaps) == 1 and "2 rps" in gaps[0]
+
+
+def test_nmap_with_its_scripts_switched_off_records_no_gap_for_them(monkeypatch):
+    gaps = []
+    monkeypatch.setattr(nmap_scan, "_keep_every_nse_finding", gaps.append)
+    _nmap_run(monkeypatch, {"ROE_ENABLED": True, "ROE_GLOBAL_MAX_RPS": 2, "NMAP_SCRIPT_SCAN": False})
+    assert gaps == []
+
+
 @pytest.mark.parametrize("settings", NO_CEILING, ids=["no_keys", "roe_off", "zero"])
 def test_nmap_keeps_its_parallelism_with_no_ceiling(settings, monkeypatch):
     pools, nmap = _nmap_run(monkeypatch, settings)
     assert pools == [4]
     assert nmap.most >= 2
+    assert all("--script" in cmd and "--version-intensity" not in cmd for cmd in nmap.cmds)
     assert not any("--max-rate" in cmd for cmd in nmap.cmds)

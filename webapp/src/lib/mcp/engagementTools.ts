@@ -650,8 +650,10 @@ function resolveRates(row: Record<string, unknown>, ceiling: number | null): Res
  * The recon hooks that can run on Jev. An `engine` hook is an LLM hook with an
  * LLM | Jev switch: false means the LLM. An `enable` hook is Jev-only: false
  * means the hook is off and the step runs without AI. `requires` names a scan
- * that is off by default and without which the hook never runs.
+ * that is off by default and without which the hook never runs; `requiresAny`
+ * names switches of that scan of which one must be on too.
  */
+const INJECTION_TESTS = ['injectionPointScanProbeUrlFields', 'injectionPointScanProbeBodyFields'] as const
 const AI_HOOKS = [
   { hook: 'ffuf_extensions', engineField: 'ffufAiUseJev', kind: 'engine' },
   { hook: 'nuclei_tags', engineField: 'nucleiTagsAiUseJev', kind: 'engine' },
@@ -669,6 +671,12 @@ const AI_HOOKS = [
     requires: 'routeExposureEnabled' },
   { hook: 'route_exposure_assess', engineField: 'routeExposureJevAssess', kind: 'enable',
     requires: 'routeExposureEnabled' },
+  { hook: 'injection_field_rank', engineField: 'injectionPointScanJevRank', kind: 'enable',
+    requires: 'injectionPointScanEnabled', requiresAny: INJECTION_TESTS },
+  { hook: 'injection_error_read', engineField: 'injectionPointScanJevErrors', kind: 'enable',
+    requires: 'injectionPointScanEnabled', requiresAny: INJECTION_TESTS },
+  { hook: 'injection_ssrf_rank', engineField: 'injectionPointScanJevSsrf', kind: 'enable',
+    requires: 'injectionPointScanEnabled' },
 ] as const
 
 /**
@@ -708,10 +716,14 @@ async function resolveAiHooks(row: Record<string, unknown>, ownerUserId: string)
     const onJev = row[engineField] === true
     const engine = onJev ? 'jev' : kind === 'engine' ? 'llm' : 'off'
     const requires = 'requires' in h ? h.requires : null
+    const requiresAny = 'requiresAny' in h ? h.requiresAny : null
     let effective: string
     if (!aiOn) effective = 'off'
     else if (!onJev) effective = engine
     else if (requires && row[requires] !== true) effective = `off (${requires} is false)`
+    else if (requiresAny && !requiresAny.some(key => row[key] === true)) {
+      effective = `off (${requiresAny.join(' and ')} are false)`
+    }
     else if (jev === 'ready') effective = 'jev'
     else if (jev === 'unselected') effective = 'jev → static fallback (no Jev provider selected for the project)'
     else if (jev === 'unavailable') {
@@ -817,6 +829,21 @@ export async function preflightScopeCheck(ctx: McpContext, projectId: string) {
   // The toggles an IP project's hostname mode forces off (decision D-20).
   for (const o of ipHostnameOverrides(row)) {
     if (row[o.key] !== o.value) rewritten.push({ field: o.key, written: row[o.key], willRun: o.value, why: o.reason })
+  }
+
+  // What stealth mode forces or lowers, as apply_stealth_overrides does at scan start; the
+  // engagement ceiling then caps the rates once more.
+  if (row.stealthMode === true) {
+    for (const f of fieldsWhere(s => s.stealth !== undefined)) {
+      const written = row[f.key]
+      const { set, ceiling: most } = f.stealth as { set?: unknown; ceiling?: number }
+      let willRun = set !== undefined ? set
+        : typeof written === 'number' ? Math.min(written, most as number) : most
+      if (f.roe_capped && ceiling !== null && typeof willRun === 'number') willRun = Math.min(willRun, ceiling)
+      if (JSON.stringify(willRun) !== JSON.stringify(written)) {
+        rewritten.push({ field: f.key, written, willRun, why: 'forced by stealth mode' })
+      }
+    }
   }
 
   // The provenance of the LAST run, so the chain from a graph node back to the

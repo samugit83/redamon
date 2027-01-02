@@ -160,6 +160,8 @@ export const projectKeys = {
   /** The current graph; `view` a past version id or a named view. */
   graph: (projectId: string, view?: string) =>
     view === undefined ? (['graph', projectId] as const) : (['graph', projectId, view] as const),
+  /** The saved login's metadata, never its value. */
+  authProfile: (projectId: string) => ['auth-profile', projectId] as const,
   scanVersions: (projectId: string) => ['scanVersions', projectId] as const,
   /** Every table of the project; `table` one table, `params` one page, filter or sort of it. */
   table: (projectId: string, table?: string, params?: unknown) =>

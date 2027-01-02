@@ -1,0 +1,5 @@
+{% extends "layout.html" %}
+{% block body %}
+<p>The week starts on {{ monday.strftime("%d %B %Y") }}.</p><table><tr><td>Monday to Friday</td><td>Office round from 18:00</td></tr><tr><td>Saturday</td><td>Windows, weather permitting</td></tr></table>
+<p>{% for w in ["2025-W14", "2025-W15", "2025-W16"] %}<a href="/calendar?week={{ w }}">{{ w }}</a> {% endfor %}</p>
+{% endblock %}

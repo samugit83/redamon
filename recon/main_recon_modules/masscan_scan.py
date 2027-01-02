@@ -34,6 +34,8 @@ from main_recon_modules.port_scan import _annotate_ai_port_catalog
 # naabu's by_host detail builder: both scanners name a port's address alike.
 from main_recon_modules.port_scan import _add_port_detail
 
+from recon.helpers import request_pacer
+
 
 # =============================================================================
 # Prerequisites
@@ -330,6 +332,7 @@ def _empty_result() -> Dict:
 # Main Scan Function
 # =============================================================================
 
+@request_pacer.tool_turn()
 def run_masscan_scan(recon_data: dict, output_file: Path = None, settings: dict = None) -> dict:
     """
     Run Masscan port scan on targets from recon data.

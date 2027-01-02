@@ -66,20 +66,24 @@ def _render(skill, settings, overrides=None):
 # The factory hashes of the parts these skills had before the route-exposure
 # parts, recorded from the tree before them. An approved override names one of
 # these as its baseSha256; a different hash turns every such override stale.
-# A deliberate edit of a part's factory text changes its hash here (path_traversal/tools: its
-# ffuf examples name wordlist-catalog paths); an override approved against the old text is then
+# A deliberate edit of a part's factory text changes its hash here (path_traversal/archive_extraction: its
+# clean-up by DELETE waits for the file delete proof. path_traversal/tools: nuclei without intrusive templates; access_control/tools:
+# step 9 has an order gate and says how many requests at once; path_traversal/tools: its
+# ffuf examples name wordlist-catalog paths; rce/tools, rce/oob_workflow and rce/payload_reference:
+# their template and expression text is in the ssti_el parts, and commix names its techniques; rce/deserialization_workflow:
+# the path of ysoserial and a chain it does not have); an override approved against the old text is then
 # stale and stops applying until it is approved again.
 FACTORY_SHA256 = {
-    "access_control/tools": "ae1601af67b9721efea54c5710dc87695f630df2c4fb9876b4eae972cba3c852",
-    "path_traversal/tools": "330b5aed139fd7256376eed632d34faea21e7676e79b0a15c37826684cda3d0e",
+    "access_control/tools": "22a7957e9d5737236ec26a806b34e3dec6c7db35a1838433be1d6a9a5430e255",
+    "path_traversal/tools": "8f40495e6e856931cf4513bd5e39c24da0dba0d3c4ba9a0d575ae81b74d5647a",
     "path_traversal/php_wrappers": "74794daa59a6a4dd45114b3f71efad5b74a67fa15d62ae231a704001502211eb",
     "path_traversal/oob_workflow": "8b3540fdb1530e5e3defd4169775e67a9ae6a93e517d4c921a6f76af0d1a7728",
-    "path_traversal/archive_extraction": "9390cd855453652867ead3e482631115b06d422789ff5768e7f070ec8170b95b",
+    "path_traversal/archive_extraction": "c348cf80a136806635ed7a3212daca09cb80bc7d7edaa56efed9a264bf10d8b5",
     "path_traversal/payload_reference": "296e86b8e262e36700d5341432e4c1b2127515bbebeb96e607d0c1f3d03bb75e",
-    "rce/tools": "274eef910d4834714c5f251a1631fc2fe0246f6e8b1914139030c269c76ef0d4",
-    "rce/oob_workflow": "d25921a83abec9cb36423d2d2a73bd6df8e8f73b68f419b1295248f3a81c104d",
-    "rce/deserialization_workflow": "38576f9059ea113b21681f339077ea9a12403a711b9706a387a52df0cb962c84",
-    "rce/payload_reference": "3e28d8119f4e0497bb7872acdcca699d7e875909910ab495b1caee782e8c523a",
+    "rce/tools": "5cc5889cf5bacfd01d8f572b9a7cc7126faf337ddc85bed9c2bebc337f741b75",
+    "rce/oob_workflow": "3327771e2a0de08dcf0c14a72007c3f30f016e41aa85e532c6b87dbab7deba2d",
+    "rce/deserialization_workflow": "b02e26ed2beacce4443f795fa4d9d57b30c593f32ed65a206aeba18c89a2ac7a",
+    "rce/payload_reference": "64033fc3e5085202ef2eaf774281e9c51b68fa7ccedc0a426280bd38ac13eb00",
 }
 
 
@@ -89,14 +93,16 @@ def test_existing_parts_keep_their_factory_hash(key):
     assert skill_parts.get_part(skill_id, part_id).sha256 == FACTORY_SHA256[key]
 
 
-def test_only_the_route_exposure_and_handling_parts_are_new():
+def test_only_these_parts_are_new():
     keys = {p.key for s in NEW_PARTS for p in skill_parts.parts_of(s)}
     assert keys - set(FACTORY_SHA256) == {
         "access_control/route_exposure_leads", "access_control/route_exposure_browser_leads",
         "path_traversal/exposed_files", "path_traversal/git_reconstruct",
         "path_traversal/validate_secrets", "rce/route_exposure_consoles", "rce/heapdump_analysis",
-        "access_control/safe_values", "access_control/safe_state",
-        "path_traversal/safe_values", "path_traversal/safe_state"}
+        "rce/injection_point_leads",
+        "rce/argument_injection", "rce/argument_injection_command", "rce/soap_client_proxy", "rce/ssti_el", "rce/ssti_el_pointer", "rce/ssti_el_oob", "rce/ssti_el_reference",
+        "access_control/lifecycle_sweep", "access_control/fail_open", "access_control/step_record", "access_control/safe_values", "access_control/safe_state", "access_control/api_protocol_pointer", "access_control/parser_differential_pointer", "access_control/race_pointer", "access_control/business_logic_pointer", "access_control/account_takeover_pointer", "access_control/federated_pointer", "access_control/orm_nosql_pointer",
+        "path_traversal/file_delete", "path_traversal/file_delete_off", "path_traversal/file_delete_proof", "path_traversal/safe_values", "path_traversal/safe_state"}
 
 
 @pytest.mark.parametrize("skill", sorted(NEW_PARTS))

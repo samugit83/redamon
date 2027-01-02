@@ -308,13 +308,13 @@ _<SKILL_ID_UPPER>_SECTION = """### <skill_id> - <Display Name>
 
 Keyword list guidance: pick terms the user is likely to type. Keep them disjoint from existing sections. If there is overlap (e.g. both SQLi and XSS can say "WAF bypass"), disambiguate in the "Key distinction" line.
 
-**5.2** Add your skill to `_BUILTIN_SKILL_MAP`. Pick a priority letter no entry uses yet (the letter is informational):
+**5.2** Add your skill to `_BUILTIN_SKILL_MAP`. Pick a label no entry uses yet, one or two lowercase letters (after `z` comes `aa`; the label is informational):
 
 ```python
 _BUILTIN_SKILL_MAP = {
     'phishing_social_engineering': (_PHISHING_SECTION, 'a', 'phishing_social_engineering'),
     # ... every other built-in skill ...
-    '<skill_id>': (_<SKILL_ID_UPPER>_SECTION, '<unused letter>', '<skill_id>'),   # <-- new
+    '<skill_id>': (_<SKILL_ID_UPPER>_SECTION, '<unused label>', '<skill_id>'),   # <-- new
 }
 ```
 
@@ -383,7 +383,7 @@ These keys are what you read in `_build_builtin_skill_workflow_parts()` via `get
 Edit [webapp/prisma/schema.prisma](../../../webapp/prisma/schema.prisma). The `attackSkillConfig` field of the `Project` model has a hardcoded JSON default:
 
 ```prisma
-attackSkillConfig                    Json     @default("{\"builtIn\":{\"cve_exploit\":false,\"brute_force_credential_guess\":false,\"phishing_social_engineering\":false,\"denial_of_service\":false,\"sql_injection\":false,\"xss\":false,\"ssrf\":false,\"rce\":false,\"deserialization\":false,\"path_traversal\":false,\"access_control\":false,\"http_request_smuggling\":false,\"xxe\":false,\"crypto_attack\":false},\"user\":{}}") @map("attack_skill_config")
+attackSkillConfig                    Json     @default("{\"builtIn\":{\"cve_exploit\":false,\"supply_chain_cicd\":false,\"brute_force_credential_guess\":false,\"phishing_social_engineering\":false,\"denial_of_service\":false,\"sql_injection\":false,\"xss\":false,\"client_side_dom\":false,\"cross_origin_attacks\":false,\"ssrf\":false,\"rce\":false,\"deserialization\":false,\"template_injection\":false,\"path_traversal\":false,\"api_protocol_attacks\":false,\"parser_differential\":false,\"access_control\":false,\"web_cache_poisoning\":false,\"http_request_smuggling\":false,\"xxe\":false,\"crypto_attack\":false,\"orm_nosql_injection\":false,\"federated_identity\":false,\"account_takeover\":false,\"business_logic\":false,\"race_condition\":false,\"llm_application_attack\":false,\"cloud_iam\":false},\"user\":{}}") @map("attack_skill_config")
 ```
 
 Add your skill ID to the JSON. Keep the escaping intact (note `\"`):

@@ -1,0 +1,3 @@
+{% extends "layout.html" %}{% set title = "Stores" %}
+{% block body %}<h1>Our stores</h1><div class="grid">{% for s in stores %}<div class="tile"><b>{{ s.name }}</b><span>{{ s.address }}</span><span>{{ s.hours }}</span></div>{% endfor %}</div>
+<p><a href="/stores/stock">Check what is in stock</a></p>{% endblock %}

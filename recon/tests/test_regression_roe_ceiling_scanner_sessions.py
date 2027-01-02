@@ -8,8 +8,8 @@ each of them alone could send several requests a second, and together more.
 
 Now every request they send takes a slot of that one clock first, each retry
 and each redirect hop too; a 429 pushes every requester's next slot back; the
-route exposure prober takes its own slot and the global one. With no ceiling
-nothing waits.
+route exposure prober takes its own slot and the global one. The injection point
+scan sends through the same prober. With no ceiling nothing waits.
 
 Only the wire is fake: urllib3's ``HTTPConnectionPool._make_request`` (or the
 prober's own transport seam), so each module's real session, adapter, redirect
@@ -38,8 +38,11 @@ sys.path.insert(0, str(PROJECT_ROOT / "recon"))
 from recon.cache_scan import scanner as cache_scanner  # noqa: E402
 from recon.graphql_scan import scanner as gql_scanner  # noqa: E402
 from recon.helpers import request_pacer  # noqa: E402
+from recon.injection_points import scanner as injection_scanner  # noqa: E402
 from recon.main_recon_modules import subdomain_takeover as takeover  # noqa: E402
 from recon.route_exposure import prober  # noqa: E402
+
+from pacer_slots import ceiling_slots
 
 T0 = 100.0
 CACHE_URL = "https://shop.example.test/home"
@@ -146,7 +149,7 @@ def no_real_sleep(monkeypatch):
 def _one_slot_each(stamps, rps):
     """Every request had a slot of its own on the one clock: T0, T0 + 1/C, ..."""
     assert stamps, "nothing was sent"
-    assert sorted(stamps) == pytest.approx([T0 + k / rps for k in range(len(stamps))])
+    assert sorted(stamps) == pytest.approx(ceiling_slots(T0, rps, len(stamps)))
 
 
 def _cache_scan_one(url=CACHE_URL):
@@ -326,7 +329,7 @@ class TestRouteExposure:
         probe = _prober(4, own, transport)
         for i in range(5):
             assert probe.send("GET", f"https://app.example.test/r{i}").status_code == 200
-        assert [g for g, _ in stamps] == pytest.approx([T0 + k / 2 for k in range(5)])
+        assert [g for g, _ in stamps] == pytest.approx(ceiling_slots(T0, 2, 5))
         assert [o for _, o in stamps] == pytest.approx([T0 + k / 4 for k in range(5)])
 
     def test_its_workers_hold_the_ceiling_together(self, ceiling):
@@ -372,6 +375,34 @@ class TestRouteExposure:
 # ---------------------------------------------------------------------------
 # Takeover AI probe
 # ---------------------------------------------------------------------------
+
+class TestInjectionPointScan:
+    HOSTS = ("https://shop.example.test", "https://blog.example.test")
+
+    def _scan(self, **settings):
+        pages = [f"{host}/p{i}" for host in self.HOSTS for i in range(3)]
+        result = {
+            "domain": "example.test", "subdomains": ["shop.example.test", "blog.example.test"],
+            "http_probe": {"by_url": {host: {"url": host, "status_code": 200} for host in self.HOSTS}},
+            "resource_enum": {"by_base_url": {host: {"endpoints": {
+                page[len(host):]: {"methods": ["GET"], "sources": ["katana"],
+                                   "parameters": {"query": [{"name": "q", "type": "string", "sample_values": ["a"]}]}}
+                for page in pages if page.startswith(host)}} for host in self.HOSTS}},
+        }
+        injection_scanner.run_injection_point_scan(result, {
+            "INJECTION_POINT_SCAN_ENABLED": True, "INJECTION_POINT_SCAN_PROBE_URL_FIELDS": True,
+            "INJECTION_POINT_SCAN_QUERY": True, "INJECTION_POINT_SCAN_MAX_RPS": 50,
+            "INJECTION_POINT_SCAN_WORKERS": 6, **settings})
+        return result["injection_point_scan"]["summary"]
+
+    def test_its_workers_hold_the_ceiling_together(self, ceiling, wire, monkeypatch):
+        ceiling(2)
+        monkeypatch.setattr(injection_scanner, "build_guard", lambda *_a: lambda _url: True)
+        summary = self._scan(ROE_ENABLED=True, ROE_GLOBAL_MAX_RPS=2)
+        assert summary["requests_sent"] == len(wire.sent) >= 12
+        assert {url.split("/p")[0] for url in wire.urls()} == set(self.HOSTS)
+        _one_slot_each(wire.stamps(), 2)
+
 
 def test_the_takeover_ai_probe_takes_a_slot_per_scheme(ceiling, wire):
     ceiling(2)

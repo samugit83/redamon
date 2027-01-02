@@ -1,0 +1,4 @@
+FROM python:3.12-slim
+RUN pip install -q --no-cache-dir --root-user-action=ignore psycopg2-binary "psycopg[binary]" asyncpg SQLAlchemy \
+    pymysql cryptography mysql-connector-python pymssql \
+    jinja2 mako tornado django chameleon CT3 bottle genshi pystache python-liquid

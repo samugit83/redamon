@@ -58,7 +58,7 @@ export function ZapAjaxSpiderSection({ data, updateField, onRun }: ZapAjaxSpider
       {isOpen && (
         <div className={styles.sectionContent}>
           <p className={styles.sectionDescription}>
-            Browser-driven Ajax Spider crawling using OWASP ZAP. Discovers API endpoints that only appear after JavaScript execution, SPA route changes, and authenticated browser requests.
+            Browser-driven Ajax Spider crawling using OWASP ZAP. Discovers API endpoints that only appear after JavaScript execution, SPA route changes, and authenticated browser requests. Does not run under an RoE rate ceiling: nothing can hold a browser to it.
           </p>
 
           {data.zapAjaxSpiderEnabled && (

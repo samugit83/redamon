@@ -35,12 +35,26 @@ SKILLS = (
     "ssrf",
     "path_traversal",
     "deserialization",
+    "template_injection",
     "rce",
     "cve_exploit",
+    "supply_chain_cicd",
     "access_control",
+    "federated_identity",
+    "account_takeover",
+    "web_cache_poisoning",
+    "cloud_iam",
+    "parser_differential",
+    "client_side_dom",
+    "cross_origin_attacks",
     "http_request_smuggling",
     "xxe",
     "crypto_attack",
+    "orm_nosql_injection",
+    "business_logic",
+    "race_condition",
+    "llm_application_attack",
+    "api_protocol_attacks",
 )
 
 ALL_TOOLS = (
@@ -50,6 +64,8 @@ ALL_TOOLS = (
     "execute_code",
     "metasploit_console",
     "execute_playwright",
+    "proxy_brain",
+    "execute_jsluice",
 )
 
 # The tool each branch of build_builtin_skill_workflow gates on; phishing and DoS have none.
@@ -60,18 +76,34 @@ REQUIRED_TOOL = {
     "ssrf": "execute_curl",
     "path_traversal": "execute_curl",
     "deserialization": "kali_shell",
+    "template_injection": "execute_curl",
     "rce": "kali_shell",
     "cve_exploit": "metasploit_console",
+    "supply_chain_cicd": "kali_shell",
     "access_control": "execute_curl",
+    "account_takeover": "execute_curl",
+    "federated_identity": "execute_curl",
+    "web_cache_poisoning": "execute_code",
+    "cloud_iam": "execute_code",
+    "parser_differential": "execute_code",
+    "client_side_dom": "execute_playwright",
+    "cross_origin_attacks": "execute_playwright",
     "http_request_smuggling": "execute_code",
     "xxe": "execute_curl",
     "crypto_attack": "execute_code",
+    "orm_nosql_injection": "execute_curl",
+    "business_logic": "execute_curl",
+    "race_condition": "execute_code",
+    "llm_application_attack": "execute_code",
+    "api_protocol_attacks": "execute_curl",
 }
 
 ALL_ON = {
     "HYDRA_MAX_WORDLIST_ATTEMPTS": 5,
     "PHISHING_SMTP_CONFIG": "SMTP_HOST: 192.0.2.25\nSMTP_PORT: 587\nSMTP_USER: tester@example.com",
     "DOS_ASSESSMENT_ONLY": True,
+    "ROE_ALLOW_DOS": True,
+    "DOS_MESSAGE_AMPLIFICATION_ENABLED": True,
     "SQLI_LEVEL": 3,
     "SQLI_RISK": 2,
     "SQLI_TAMPER_SCRIPTS": "space2comment,between",
@@ -88,6 +120,7 @@ ALL_ON = {
     "PATH_TRAVERSAL_OOB_CALLBACK_ENABLED": True,
     "PATH_TRAVERSAL_PHP_WRAPPERS_ENABLED": True,
     "PATH_TRAVERSAL_ARCHIVE_EXTRACTION_ENABLED": True,
+    "PATH_TRAVERSAL_FILE_DELETE_ENABLED": True,
     "PATH_TRAVERSAL_PAYLOAD_REFERENCE_ENABLED": True,
     "DESERIALIZATION_OOB_CALLBACK_ENABLED": True,
     "DESERIALIZATION_TIMING_ENABLED": True,
@@ -95,6 +128,18 @@ ALL_ON = {
     "DESERIALIZATION_RUNTIMES": "java,java_typed,python,php,node,ruby,dotnet",
     "DESERIALIZATION_EXEC_GADGETS_ENABLED": True,
     "DESERIALIZATION_PHAR_ENABLED": True,
+    "TEMPLATE_INJECTION_EXEC_ENABLED": True,
+    "TEMPLATE_INJECTION_STORED_PROBES_ENABLED": True,
+    "TEMPLATE_INJECTION_OOB_CALLBACK_ENABLED": True,
+    "WEB_CACHE_INPUT_TESTS_ENABLED": True,
+    "CROSS_ORIGIN_STATE_CHANGE_ENABLED": True,
+    "PARSER_DIFFERENTIAL_STATE_CHANGE_ENABLED": True,
+    "CLOUD_IAM_MUTATION_ENABLED": True,
+    "API_PROTOCOL_STATE_CHANGE_ENABLED": True,
+    "LLM_ATTACK_STATE_CHANGE_ENABLED": True,
+    "RACE_CONDITION_STATE_CHANGE_ENABLED": True,
+    "BUSINESS_LOGIC_STATE_CHANGE_ENABLED": True,
+    "FEDERATED_IDENTITY_ACCOUNT_CHANGES_ENABLED": True,
     "RCE_OOB_CALLBACK_ENABLED": True,
     "RCE_DESERIALIZATION_ENABLED": True,
     "RCE_AGGRESSIVE_PAYLOADS": True,
@@ -106,12 +151,16 @@ ALL_ON = {
     "PATH_TRAVERSAL_VALIDATE_SECRETS_ENABLED": True,
     "RCE_HEAPDUMP_ANALYSIS_ENABLED": True,
     "ROE_ALLOW_DATA_EXFILTRATION": True,
+    "ROE_ALLOW_ACCOUNT_LOCKOUT": True,
     "ROE_SENSITIVE_DATA_HANDLING": "limited_collection",
+    "INJECTION_POINT_SCAN_ENABLED": True,
 }
 
 ALL_OFF = {
     "PHISHING_SMTP_CONFIG": "",
     "DOS_ASSESSMENT_ONLY": False,
+    "ROE_ALLOW_DOS": False,
+    "DOS_MESSAGE_AMPLIFICATION_ENABLED": False,
     "SQLI_TAMPER_SCRIPTS": "",
     "XSS_DALFOX_ENABLED": False,
     "XSS_BLIND_CALLBACK_ENABLED": False,
@@ -125,12 +174,25 @@ ALL_OFF = {
     "PATH_TRAVERSAL_OOB_CALLBACK_ENABLED": False,
     "PATH_TRAVERSAL_PHP_WRAPPERS_ENABLED": False,
     "PATH_TRAVERSAL_ARCHIVE_EXTRACTION_ENABLED": False,
+    "PATH_TRAVERSAL_FILE_DELETE_ENABLED": False,
     "PATH_TRAVERSAL_PAYLOAD_REFERENCE_ENABLED": False,
     "DESERIALIZATION_OOB_CALLBACK_ENABLED": False,
     "DESERIALIZATION_TIMING_ENABLED": False,
     "DESERIALIZATION_FIND_SINKS_ENABLED": False,
     "DESERIALIZATION_EXEC_GADGETS_ENABLED": False,
     "DESERIALIZATION_PHAR_ENABLED": False,
+    "TEMPLATE_INJECTION_EXEC_ENABLED": False,
+    "TEMPLATE_INJECTION_STORED_PROBES_ENABLED": False,
+    "TEMPLATE_INJECTION_OOB_CALLBACK_ENABLED": False,
+    "WEB_CACHE_INPUT_TESTS_ENABLED": False,
+    "CROSS_ORIGIN_STATE_CHANGE_ENABLED": False,
+    "PARSER_DIFFERENTIAL_STATE_CHANGE_ENABLED": False,
+    "CLOUD_IAM_MUTATION_ENABLED": False,
+    "API_PROTOCOL_STATE_CHANGE_ENABLED": False,
+    "LLM_ATTACK_STATE_CHANGE_ENABLED": False,
+    "RACE_CONDITION_STATE_CHANGE_ENABLED": False,
+    "BUSINESS_LOGIC_STATE_CHANGE_ENABLED": False,
+    "FEDERATED_IDENTITY_ACCOUNT_CHANGES_ENABLED": False,
     "RCE_OOB_CALLBACK_ENABLED": False,
     "RCE_DESERIALIZATION_ENABLED": False,
     "RCE_AGGRESSIVE_PAYLOADS": False,
@@ -139,6 +201,7 @@ ALL_OFF = {
     "PATH_TRAVERSAL_GIT_RECONSTRUCT_ENABLED": False,
     "PATH_TRAVERSAL_VALIDATE_SECRETS_ENABLED": False,
     "RCE_HEAPDUMP_ANALYSIS_ENABLED": False,
+    "INJECTION_POINT_SCAN_ENABLED": False,
 }
 
 ROE_RESTRICTED = {
@@ -156,22 +219,29 @@ FAILED_SEARCH_TRACE = [{
 
 PHASES = ("informational", "exploitation")
 
+#: A project that runs rce without template_injection: its template parts render only there.
+RCE_ALONE = frozenset(SKILLS) - {"template_injection"}
+
 
 def scenarios():
-    """(name, skill, settings, allowed_tools, is_statefull, execution_trace) for every render."""
+    """(name, skill, settings, allowed_tools, is_statefull, execution_trace, enabled skills) for
+    every render."""
     out = []
     for skill in SKILLS:
-        out.append(("defaults", skill, {}, ALL_TOOLS, False, []))
-        out.append(("all_on", skill, ALL_ON, ALL_TOOLS, False, []))
-        out.append(("all_off", skill, ALL_OFF, ALL_TOOLS, False, []))
-        out.append(("roe_restricted", skill, ROE_RESTRICTED, ALL_TOOLS, False, []))
+        out.append(("defaults", skill, {}, ALL_TOOLS, False, [], SKILLS))
+        out.append(("all_on", skill, ALL_ON, ALL_TOOLS, False, [], SKILLS))
+        out.append(("all_off", skill, ALL_OFF, ALL_TOOLS, False, [], SKILLS))
+        out.append(("roe_restricted", skill, ROE_RESTRICTED, ALL_TOOLS, False, [], SKILLS))
         missing = REQUIRED_TOOL.get(skill)
         allowed = tuple(t for t in ALL_TOOLS if t != missing) if missing else ()
-        out.append(("tool_missing", skill, {}, allowed, False, []))
+        out.append(("tool_missing", skill, {}, allowed, False, [], SKILLS))
+    for name, settings in (("defaults", {}), ("all_on", ALL_ON), ("all_off", ALL_OFF)):
+        out.append((f"alone_{name}", "rce", settings, ALL_TOOLS, False, [], RCE_ALONE))
     for statefull in (True, False):
         mode = "statefull" if statefull else "stateless"
         for traced, trace in (("no_search", []), ("failed_search", FAILED_SEARCH_TRACE)):
-            out.append((f"cve_{mode}_{traced}", "cve_exploit", {}, ALL_TOOLS, statefull, trace))
+            out.append((f"cve_{mode}_{traced}", "cve_exploit", {}, ALL_TOOLS, statefull, trace,
+                        SKILLS))
     return out
 
 
@@ -180,10 +250,10 @@ def _sha(text: str) -> str:
 
 
 @contextlib.contextmanager
-def stubbed(settings: dict, allowed_tools):
+def stubbed(settings: dict, allowed_tools, enabled=SKILLS):
     """Stub everything the builder and get_phase_tools read, as test_ssrf_skill.py does."""
     with patch("prompts.get_setting", side_effect=lambda k, d=None: settings.get(k, d)), \
-         patch("project_settings.get_enabled_builtin_skills", return_value=set(SKILLS)), \
+         patch("project_settings.get_enabled_builtin_skills", return_value=set(enabled)), \
          patch("prompts.get_hydra_flags_from_settings", return_value="-t 16 -f -e nsr -V"), \
          patch("prompts.get_dos_settings_dict", return_value={
              "dos_max_duration": 60, "dos_max_attempts": 3, "dos_connections": 1000}), \
@@ -196,15 +266,15 @@ def stubbed(settings: dict, allowed_tools):
         yield
 
 
-def render_workflow(skill, settings, allowed_tools, is_statefull, trace) -> list:
+def render_workflow(skill, settings, allowed_tools, is_statefull, trace, enabled=SKILLS) -> list:
     import prompts
-    with stubbed(settings, allowed_tools):
+    with stubbed(settings, allowed_tools, enabled):
         return prompts.build_builtin_skill_workflow(skill, list(allowed_tools), is_statefull, trace)
 
 
-def render_phase_tools(phase, skill, settings, allowed_tools, is_statefull, trace) -> str:
+def render_phase_tools(phase, skill, settings, allowed_tools, is_statefull, trace, enabled=SKILLS) -> str:
     import prompts
-    with stubbed(settings, allowed_tools):
+    with stubbed(settings, allowed_tools, enabled):
         return prompts.get_phase_tools(
             phase,
             activate_post_expl=True,
@@ -217,11 +287,11 @@ def render_phase_tools(phase, skill, settings, allowed_tools, is_statefull, trac
 def render_all() -> dict:
     """Every scenario's render as {key: text-or-parts}, keyed the way the fixture is."""
     workflow, phase_tools = {}, {}
-    for name, skill, settings, allowed, statefull, trace in scenarios():
-        workflow[f"{name}/{skill}"] = render_workflow(skill, settings, allowed, statefull, trace)
+    for name, skill, settings, allowed, statefull, trace, enabled in scenarios():
+        workflow[f"{name}/{skill}"] = render_workflow(skill, settings, allowed, statefull, trace, enabled)
         for phase in PHASES:
             phase_tools[f"{name}/{phase}/{skill}"] = render_phase_tools(
-                phase, skill, settings, allowed, statefull, trace)
+                phase, skill, settings, allowed, statefull, trace, enabled)
     return {"workflow": workflow, "phase_tools": phase_tools}
 
 

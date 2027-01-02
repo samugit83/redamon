@@ -257,6 +257,21 @@ describe('reconPresetSchema', () => {
 // reconPresetSchema - coercion (handles LLM quirks)
 // ============================================================
 
+describe('reconPresetSchema - injection point scan', () => {
+  test('a generated preset may switch it on, and only with a boolean', () => {
+    const answer = extractJson('```json\n{"katanaEnabled": true, "injectionPointScanEnabled": true}\n```')
+    const result = reconPresetSchema.safeParse(JSON.parse(answer))
+    expect(result.success && result.data.injectionPointScanEnabled).toBe(true)
+    for (const bad of ['yes', 'true', 1, null, ['true']]) {
+      expect(reconPresetSchema.safeParse({ injectionPointScanEnabled: bad }).success).toBe(false)
+    }
+  })
+
+  test('the catalog the model reads names it', () => {
+    expect(RECON_PARAMETER_CATALOG).toContain('- injectionPointScanEnabled: boolean')
+  })
+})
+
 describe('reconPresetSchema coercion', () => {
   test('coerces stringified numbers to numbers', () => {
     const result = reconPresetSchema.safeParse({

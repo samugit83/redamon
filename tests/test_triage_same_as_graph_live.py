@@ -71,6 +71,10 @@ AGENT = {"id": "agent-" + "a" * 40, "label": "Vulnerability", "source": "agent",
          "agent_finding_type": "vulnerability_confirmed", "evidence": "id=1' OR '1'='1 returns every row"}
 OTHER_AGENT = {**AGENT, "id": "agent-" + "b" * 40, "name": "Another agent finding"}
 MUTED = {**RECON, "id": "nuclei-muted-1", "name": "Muted scanner finding"}
+LEAD = {"id": "injection_point_" + "c" * 24, "label": "Vulnerability", "source": "injection_point_scan",
+        "severity": "info", "name": "Possible SQL injection in id", "injection_class": "sql_injection",
+        "needs_agent_confirmation": True, "host": "app.example.test"}
+OTHER_LEAD = {**LEAD, "id": "injection_point_" + "d" * 24, "name": "Possible SQL injection in q"}
 
 
 @unittest.skipUnless(_ALIVE, _SKIP_REASON or "no Neo4j reachable")
@@ -93,7 +97,7 @@ class LiveSameAsCase(unittest.TestCase):
         self.addCleanup(self._delete)
         with self.driver.session() as s:
             for pid in (self.pid, self.other_pid):
-                for f in (RECON, AGENT, OTHER_AGENT, MUTED):
+                for f in (RECON, AGENT, OTHER_AGENT, MUTED, LEAD, OTHER_LEAD):
                     props = {k: v for k, v in f.items() if k != "label"}
                     s.run("CREATE (v:Vulnerability) SET v = $props, v.user_id = $u, v.project_id = $p, "
                           "v.updated_at = datetime('2026-11-01T00:00:00Z')",
@@ -101,7 +105,7 @@ class LiveSameAsCase(unittest.TestCase):
             s.run("MATCH (v:Vulnerability {id: $id, user_id: $u, project_id: $p}) SET v:Muted, v.muted_by = $u",
                   id=MUTED["id"], u=self.uid, p=self.pid).consume()
         self.client.publish_triage_layers(
-            self.uid, self.pid, [layer_row(f) for f in (RECON, AGENT, OTHER_AGENT)], PUBLISH_COMBINE,
+            self.uid, self.pid, [layer_row(f) for f in (RECON, AGENT, OTHER_AGENT, LEAD, OTHER_LEAD)], PUBLISH_COMBINE,
             guard_updated_at=False)
 
     def _delete(self):
@@ -154,6 +158,14 @@ class LiveSameAsCase(unittest.TestCase):
         self.assertEqual(recon["agent_duplicates"][0]["name"], AGENT["name"])
         self.assertNotIn("duplicate_of", recon)
 
+    def test_a_lead_of_the_injection_point_scan_leaves_the_counts_for_the_other_scanners_finding(self):
+        self.assertTrue(self.same_as(LEAD["id"])["updated"])
+        after = self.props(LEAD["id"])
+        self.assertEqual((after["triage_status"], after["triage_duplicate_of"], after["triage_state"],
+                          after["triage_disposition"]), ("duplicate", RECON["id"], "duplicate", "excluded"))
+        listed = self.client.get_triage_detail(self.uid, self.pid, RECON["id"])["agent_duplicates"]
+        self.assertEqual([(d["id"], d["source"]) for d in listed], [(LEAD["id"], LEAD["source"])])
+
     def test_a_pruned_target_leaves_the_decision_and_says_so(self):
         self.same_as()
         with self.driver.session() as s:
@@ -191,10 +203,12 @@ class LiveSameAsCase(unittest.TestCase):
                           after["triage_duplicate_of"]), ("duplicate", "duplicate", 0.0, RECON["id"]))
 
     def test_every_refusal_writes_nothing(self):
-        untouched = {f["id"]: self.props(f["id"]) for f in (RECON, AGENT, OTHER_AGENT)}
+        untouched = {f["id"]: self.props(f["id"]) for f in (RECON, AGENT, OTHER_AGENT, LEAD, OTHER_LEAD)}
         cases = (
             (dict(node_id=RECON["id"]), "not_agent"),
             (dict(target=OTHER_AGENT["id"]), "duplicate_target_agent"),
+            (dict(node_id=LEAD["id"], target=AGENT["id"]), "duplicate_target_agent"),
+            (dict(node_id=LEAD["id"], target=OTHER_LEAD["id"]), "duplicate_target_same_scan"),
             (dict(target=AGENT["id"]), "duplicate_self"),
             (dict(target=MUTED["id"]), "duplicate_target_muted"),
             (dict(target="nuclei-nowhere"), "duplicate_target_not_found"),

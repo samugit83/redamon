@@ -143,7 +143,7 @@ reasoned from the code and not reproduced.
 
 | # | What | Both sides | Effect |
 |---|---|---|---|
-| 139 | The agent is pointed at 14 of the 21 proxy_brain manual sections | `tool_registry.py:63-64` lists 14, the MCP docstring (`network_recon_server.py:689-690`) 13, `AI-Agent-Guide.md:1000` says "20 sections"; the manual has 21 `## ` sections (`mcp/servers/proxy_brain_manual.md`, its own index at `:137-161`). Both agent-facing lists miss nosql, graphql, lfi, cmdi, cors, xxe and auth; the docstring also misses browser | The agent is steered away from 7 recipe sections (inferred; the manual's own index lists them) |
+| 139 | The wiki counts 20 proxy_brain manual sections | `redamon.wiki/AI-Agent-Guide.md:1068-1070` says "20 sections" and leaves out browser; the manual has 21 `## ` sections (`mcp/servers/proxy_brain_manual.md`, its own index at `:137-161`). The two agent-facing lists are guarded (section 3.2) | A reader does not learn of the browser section |
 | 140 | Operator docs that teach knobs nothing reads | `README.MEMORY_GOVERNOR.md:766-773` documents `RECON_CONTAINER_MEM`, `AI_ATTACK_MEM`, `GVM_SCAN_MEM`, `GITHUB_HUNT_MEM` and `TRUFFLEHOG_MEM` ("set one to force a fixed ceiling"); no code reads any of them, and the 2026-10-25 fix of #23 removed them from `.env.example` as unread. `README.CYPHERFIX_AGENTS.md:925-931`, `:989-1003` give `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `OPENROUTER_API_KEY`, `TAVILY_API_KEY`, `CYPHERFIX_REPOS_BASE` and the AWS keys as env vars; nothing in `agentic/` reads them (keys live in `user_llm_providers` and user settings) | An operator's override, or a developer's env key, is silently ignored |
 | 141 | `README.DEV.md:587` says the CodeFix agent "ships with a full polyglot runtime: Node.js 20, Python 3.11, Go 1.22, Ruby, Java 17, PHP, .NET 8 — so it can build and test any target repository" | Builds run in the sandbox (`agentic/cypherfix_codefix/tools/bash_tool.py:23` -> `sandbox_client.run_bash`), whose image has Node 20, python3 and build-essential only (`scanners/codefix_sandbox/Dockerfile:16-31`: "Builds needing a toolchain not installed here will fail") | A Go, Java, .NET, PHP or Ruby target fails to build (inferred) |
 
@@ -243,6 +243,7 @@ generators' inputs, complete today.
 | the unclassified routing table names every `KNOWN_ATTACK_PATHS` id once | `agentic/tests/test_unclassified_routing_table.py` |
 | `BUILTIN_RESERVED_TOOL_NAMES` (TS) == `mcp_registry._builtin_tool_names()` (registry keys, the three tradecraft tools and `SYSTEM_MCP_TOOL_NAMES`), both ways | `agentic/tests/test_reserved_tool_names_parity.py` |
 | server tools -> `SYSTEM_MCP_TOOL_NAMES` (one direction: a stale allowlist name passes) | `agentic/tests/test_system_mcp_tool_coverage.py` |
+| the `proxy_brain` section lists in `tool_registry.py` and the MCP docstring == the manual's headings; the libraries `execute_code` advertises are in `mcp/kali-sandbox/venv.lock` | `agentic/tests/test_proxy_brain_manual.py`, `agentic/tests/test_execute_code_libraries.py` |
 | fs_ tools <-> registry both ways; job_ tools one way plus a count lock of 29 on the fs_ and job_ tools together (24 + 5) | `agentic/tests/test_tool_registry_completeness.py` |
 | every timeout in `mcp/servers/*_server.py` has a larger `TOOL_DEADLINES_S` entry | `agentic/tests/test_tool_deadline.py` |
 | skill-part ids == `KNOWN_ATTACK_PATHS`; `skill_parts.py` <-> drawer `phaseConfig` | `agentic/tests/test_skill_parts_registry.py`, `webapp/src/lib/plugins/skillDisplayName.test.ts` |
@@ -302,7 +303,7 @@ generators' inputs, complete today.
 | the password policy `webapp/scripts/lib/password-policy.json`, read by TS and `.mjs`; the floors in `redamon.sh` and `deploy.sh` | `webapp/src/lib/authz/passwordPolicy.drift.test.ts` |
 | workspace-transfer failure codes and stop reasons (`agentic/workspace_import/errors.py`, `mirror.py`) <-> the transfers panel | `FileSystemDrawer/transferMessages.contract.test.ts` (skips when the Python files are absent) |
 | the agent's download card <-> `FileDownloadCard` | `tests/fixtures/download_card/owner_card.json` (`agentic/tests/test_download_card_workspace.py`, `FileDownloadCard.route.test.tsx`) |
-| Tradecraft skill topics == `KNOWN_ATTACK_PATHS` (14, count-locked) | `webapp/src/lib/tradecraft/vocab.test.ts` |
+| Tradecraft skill topics == `KNOWN_ATTACK_PATHS` (28, count-locked) | `webapp/src/lib/tradecraft/vocab.test.ts` |
 | the Tradecraft site fixtures == what `make_fixtures.py` writes | `agentic/tests/test_tradecraft_doubles.py` |
 | Tradecraft adds no environment key: the agent and webapp compose `environment:` keys and `.env.example` pinned as at the plan's base commit, so any new key, Tradecraft's or not, must join the list (a hand copy, section 3.3) | `tests/tradecraft_no_new_env_test.sh` |
 | shared vectors read by both languages | `recon/tests/fixtures/roe_exclusion_vectors.json` (recon, agent, webapp, AI attack-surface and orchestrator partial-run RoE matchers), `recon/tests/fixtures/roe_time_window_vectors.json`, `recon/tests/fixtures/partial_typed_input_roe_vectors.json`, `tests/fixtures/machine_credential/vectors.json`, `webapp/src/lib/triage/disposition.vectors.json`, `disposition.gates.vectors.json`, `agentic/tests/fixtures/tradecraft_contract/`, `tests/fixtures/download_card/owner_card.json`, `webapp/src/lib/llmTemperature.vectors.json`, `webapp/src/app/graph/components/Triage/triageScore.vectors.json`, `recon_orchestrator/tests/fixtures/hard_guardrail_vectors.json`, `tests/fixtures/scope_groups_contract.json`, `tests/fixtures/legacy_domain_vectors.json`, `tests/fixtures/ip_hostname_vectors.json`, `webapp/src/lib/engagement.derivation.fixtures.json`, `recon/tests/fixtures/public_suffix_vectors.json`, `agentic/tests/fixtures/redaction_vectors.json`, `agentic/tests/fixtures/skill_metadata_contract.json`, `webapp/src/lib/mcp/contracts/triage_mute.json`, `webapp/src/app/graph/components/MuteNode/multiMuteSuggest.contract.json`, `webapp/src/lib/nodeFilters/contracts/*.json`, `services/plugin_runner/sdk/contract_cases.json`, `services/plugin_runner/tests/runner_contract_cases.json` |
@@ -380,6 +381,7 @@ overlay) plus tools injected from MCP manifests at runtime.
 | System server ids and ports, 6 copies | `SYSTEM_SERVER_IDS` (`agentic/mcp_registry.py:34`, `webapp/src/lib/mcp/schema.ts`), the `_SYSTEM_SERVERS` rows (`agentic/tools.py:294`), `SERVERS` (`mcp/servers/run_servers.py:56`), the smoke-test module list (`mcp/kali-sandbox/Dockerfile:543`), and `PORTS` in the sandbox contract (`recon_orchestrator/sandbox_contract.py:506`), which `_build_system_mcp_servers(host, token)` (`agentic/tools.py:304`) reads for each row to dial a person's sandbox | NONE (the contract's three copies agree by `tests/test_sandbox_contract.py`, but nothing compares `PORTS` with the server list; a row without a `PORTS` entry fails every sandbox's client build) | Agree today (5). The Kali entrypoint also starts `tunnel_manager.py` and `terminal_server.py` (`mcp/kali-sandbox/entrypoint.sh:14,61`), which the build smoke step never imports, so a broken one dies in the background |
 | Names the Kali MCP servers expose | `SYSTEM_MCP_TOOL_NAMES` `agentic/tools.py:365` | PART (one direction) | Its comment records the failure: `execute_osv_scanner` was missing, so every call returned "Tool not found". Matches the 23 server tools today |
 | CLIs the agent is told exist in Kali | the `kali_shell` description, skill prompts, `mcp/servers/proxy_brain_manual.md` | NONE (the Kali build smoke-tests only MCP imports and HTTP/2); every name was checked against the built image on 2026-10-25 | The agent runs a command that is not installed; a Kali rolling update can drop a package |
+| Python libraries the agent is told it can import | the `execute_code` and `kali_shell` descriptions in `tool_registry.py` <-> `mcp/kali-sandbox/venv.lock` | PART: TEST for the `execute_code` list (`agentic/tests/test_execute_code_libraries.py`); NONE for the `kali_shell` list, which names fewer | A script fails on an import, or the agent rewrites by hand what a library does |
 | Capture-routed HTTP tools | `_CAPTURE_ROUTED_TOOLS` `agentic/tools.py:128` | PART (per-tool integration tests) | 8 of the 9 server tools that take `_redamon_ctx`; `proxy_brain` is left out on purpose and gets its tag on its own branch. A new HTTP tool left out bypasses the capture proxy |
 | Metasploit tools stamped with their owner | `_MSF_CONSOLE_TOOLS` (`agentic/tools.py:138`) <-> the `metasploit_server.py` tools that take `_redamon_owner` <-> the msf group in `TOOL_MUTEX_GROUPS` | PART (`test_ghsa_w454_msf_owner_stamp.py`, per tool) | Agree today; a new console tool left out runs unstamped |
 | Per-tool deadlines | `TOOL_DEADLINES_S` `agentic/tools.py:2195` (31 entries) | PART (`test_tool_deadline.py:89` parses the servers' timeouts) | An unknown tool gets `TOOL_DEADLINE_DEFAULT_S = 1860` s (`:2237`), so a lost answer waits 31 minutes; `execute_guarddog` and `msf_restart` have no entry |
@@ -391,7 +393,7 @@ overlay) plus tools injected from MCP manifests at runtime.
 | Prompts naming tools | `agentic/prompts/*.py`, `agentic/skills/**/*.md`, `agentic/community-skills/*.md`, `proxy_brain_manual.md` | PART for community skills (`test_community_skills.py` checks `execute_*`/`query_*` names against its hand list `_REAL_AGENT_TOOLS`, 23 names, which lacks `execute_osv_scanner` and `execute_guarddog`); NONE elsewhere (`toolNameDrift.test.ts` covers only the inbound MCP surface) | The agent is told to call a renamed tool |
 | Drawer example prompts | `AIAssistantDrawer/suggestionData.ts` | PART (5 skill tests assert their group id; `suggestionData.routeExposure.test.ts`) | Suggestions name a removed tool |
 | API keys the executor injects per tool | `execute_wpscan`, `execute_gau`, `cve_intel` (`agentic/tools.py:2792-2814`) read `get_setting('USER_SETTINGS')` and setter fields; every other key path reads `run_user_settings()` / `run_key_rotator()` (`tools.py:1139-1160`) | NONE | Split path (#125) |
-| proxy_brain manual sections, 4 copies | the 21 `## ` headings of `mcp/servers/proxy_brain_manual.md` and its own index (`:137-161`), parsed by `_manual_sections` (`mcp/servers/redamon.py:679`); the lists in `tool_registry.py:63-64`, the MCP docstring (`network_recon_server.py:689-690`), `AI-Agent-Guide.md:1000` | NONE | Stale today (#139) |
+| proxy_brain manual sections, 4 copies | the 21 `## ` headings of `mcp/servers/proxy_brain_manual.md` and its own index (`:137-161`), parsed by `_manual_sections` (`mcp/servers/redamon.py:679`); the `proxy_brain` description in `tool_registry.py`, the MCP docstring (`proxy_brain` in `network_recon_server.py`), `AI-Agent-Guide.md:1068` | PART: TEST for the two agent-facing lists (`agentic/tests/test_proxy_brain_manual.py`); NONE for the wiki | The wiki copy is stale today (#139) |
 | Defaults and caps quoted in tool descriptions | `tool_registry.py` fs and job tools (`fs_read` 2,000 lines, `fs_read_many` 200,000 chars, `fs_grep` 50, `fs_find` 200, `fs_tree` 3 levels / 500, `fs_glob` 500, undo 20, job wait 30 s) <-> `workspace_fs.py`, `job_runner.py`; the MCP descriptions in `server.ts` (200 presets, 2,500, 8 chars, 1,000, 300 s) <-> `MAX_USER_PRESETS`, `CAP_BUNDLE`, `min_quote_length`, `MAX_REVIEW_BUDGET`, the `kali_shell` timeout | NONE (`apiReference.test.ts` keeps only the wiki equal to the text) | Agree today; the model plans around a stale limit |
 
 **Frozen copy, the big one.** `fetch_agent_settings` *replaces* the stored
@@ -410,23 +412,23 @@ avoid adding keys: the companions inherit their parent's phase gate
 
 ### 4.2 Built-in attack skills and community skills
 
-**Source of truth:** `KNOWN_ATTACK_PATHS` in `agentic/state.py` (14 skills).
+**Source of truth:** `KNOWN_ATTACK_PATHS` in `agentic/state.py` (28 skills).
 The ten layers are listed in `skills/builtin-agent-skill/SKILL.md`. Every layer
-names all 14, and the Prisma default's values equal Python's
+names all 28, and the Prisma default's values equal Python's
 (`agentic/tests/test_prisma_default_parity.py`).
 
 | Layer | Where | Guard |
 |---|---|---|
-| Classifier | `_BUILTIN_SKILL_MAP` (`classification.py:137`) and `_CLASSIFICATION_INSTRUCTIONS` (`:155`), 14 each | PART (see below) |
+| Classifier | `_BUILTIN_SKILL_MAP` (`classification.py:137`) and `_CLASSIFICATION_INSTRUCTIONS` (`:155`), 28 each | PART (see below) |
 | Settings default | `ATTACK_SKILL_CONFIG.builtIn` `agentic/project_settings.py:420` | PART |
 | Prisma default (**frozen copy**) | `attackSkillConfig @default(...)` `schema.prisma:1666` | TEST for the values (`test_prisma_default_parity.py`); existing rows need a backfill, same as 4.1 (`get_enabled_builtin_skills` reads only stored keys) |
-| Form default | `DEFAULT_CONFIG` `AttackSkillsSection.tsx:172-190` | PART (`AttackSkillsSection.default.test.tsx` renders two toggles and asserts 5 Prisma values as literals; all 14 agree today) |
+| Form default | `DEFAULT_CONFIG` `AttackSkillsSection.tsx:172-190` | PART (`AttackSkillsSection.default.test.tsx` renders two toggles and asserts 5 Prisma values as literals; all 28 agree today) |
 | UI toggle + badge | `AttackSkillsSection.tsx`, `AIAssistantDrawer/phaseConfig.ts` | PART |
 | Drawer tooltip | `BUILT_IN_SKILLS` in `webapp/src/app/api/users/[id]/attack-skills/available/route.ts` | PART |
-| Example prompts | `AIAssistantDrawer/suggestionData.ts` (7 skills have their own group id) | PART |
+| Example prompts | `AIAssistantDrawer/suggestionData.ts` (21 skills have their own group id) | PART |
 | Unclassified routing table | `agentic/prompts/unclassified_prompts.py:32-47` | TEST (`agentic/tests/test_unclassified_routing_table.py`); the classifier text in `classification.py` is prose |
-| Plugin-overridable parts | `agentic/prompts/skill_parts.py` `_SPECS` (58 parts over the 14 skills); the webapp fetches them at runtime from `GET /plugins/skill-parts` (`skillPartsRegistry.ts`, not a copy) | TEST (`test_skill_parts_registry.py:143-145`, `skillDisplayName.test.ts`) |
-| Tradecraft skill topics | `webapp/src/lib/tradecraft/vocab.json` (copied to `agentic/tradecraft/vocab.json` by `gen-tradecraft-spec.mjs`) | TEST (`vocab.test.ts` reads `KNOWN_ATTACK_PATHS`, count-locked at 14) |
+| Plugin-overridable parts | `agentic/prompts/skill_parts.py` `_SPECS` (235 parts over the 28 skills); the webapp fetches them at runtime from `GET /plugins/skill-parts` (`skillPartsRegistry.ts`, not a copy) | TEST (`test_skill_parts_registry.py:143-145`, `skillDisplayName.test.ts`) |
+| Tradecraft skill topics | `webapp/src/lib/tradecraft/vocab.json` (copied to `agentic/tradecraft/vocab.json` by `gen-tradecraft-spec.mjs`) | TEST (`vocab.test.ts` reads `KNOWN_ATTACK_PATHS`, count-locked at 28) |
 | Golden prompt hashes | `agentic/tests/fixtures/skill_workflow_golden.json` | GEN-like: fails until re-recorded with `record_skill_golden.py` |
 | Wiki | `redamon.wiki/Agent-Skills.md` and per-skill pages | links and anchors: TEST (`tests/test_docs_not_stale.py` P21) |
 
@@ -549,7 +551,7 @@ listed by hand in `webapp/src/lib/recon-presets/index.ts` (import + array).
 | `fullDescription` / `shortDescription` prose | "required section headers" + "no em dashes" only | Description and parameters disagree; counts such as "all 10 OSINT providers" (`osint-investigator.ts:8`, correct today) age |
 | Docs | `redamon.wiki/Recon-Presets.md` (reference table lists all 26), counts across the wiki | digit counts: TEST (`tests/test_docs_not_stale.py` P21); the word counts at `Recon-Presets.md:79-96` ("Six", "Eleven", "Seven", "eighteen" presets, true today) and the IP-preset prose at `:40` (vs `IP_PRESETS_RELYING_ON_HOSTNAMES`, `recon-presets/targeting.ts:19`, ids checked by `presetTools.test.ts`) are NONE |
 
-**Measured: tools most presets never decide.** 74 `traffic: active` `*Enabled`
+**Measured: tools most presets never decide.** 88 `traffic: active` `*Enabled`
 fields exist. "Unnamed" is how many of the 26 presets never name the field; on
 apply they get the default.
 
@@ -570,7 +572,7 @@ apply they get the default.
 | `graphqlCopEnabled`, `vhostSniEnabled` | false | 2 each (vhost: recorded as intended by `vhost-sni.test.ts`) |
 | `securityCheckEnabled` (true), `zapAjaxSpiderEnabled` (false) | | 1 (ai-surface-recon) |
 | arjun, ffuf, graphqlSecurity, hakrawler, ipAttribution (true), jsRecon, jsReconTrufflehog (true), jsluice, katana, kiterunner, masscan, naabu, nmap, nuclei | | 0 |
-| 27 agent and attack toggles (`hydraEnabled`, `fireteamEnabled`, `agentGuardrailEnabled`, the ssrf, rce, path-traversal and deserialization families, `captureProxyEnabled`, tunnel, Kali install, LATS) | 16 default true | 26: every recon preset apply resets them |
+| 41 agent and attack toggles (`hydraEnabled`, `fireteamEnabled`, `agentGuardrailEnabled`, the ssrf, rce, path-traversal, deserialization and template-injection families, the one switch each of denial of service and of the skills added since, `captureProxyEnabled`, tunnel, Kali install, LATS) | 17 default true | 26: every recon preset apply resets them |
 
 Passive, all default false: `supplyChainReconEnabled` and
 `supplyChainReconDeepAnalysisEnabled` 18 unnamed, `serializedScanEnabled` 20,
@@ -579,26 +581,25 @@ Passive, all default false: `supplyChainReconEnabled` and
 Flipping any default to `true` silently changes what up to 26 presets do.
 
 **AI-generated presets.** `webapp/src/lib/recon-preset-schema.ts` holds a
-hand-written zod schema of the 528 fields a generated preset may carry (unknown
+hand-written zod schema of the 547 fields a generated preset may carry (unknown
 keys are **stripped**) and `RECON_PARAMETER_CATALOG`, the prose the generating
 model reads.
 
 - Guarded: every schema key is a real, MCP-settable column with the right shape,
   and schema <-> catalog both directions (`recon-preset-schema.test.ts`).
-- Not guarded: a **new** column does not have to be added. The schema covers 528
-  of the 682 preset fields; the 154 missing are mostly agent and attack fields
-  (agent 44, ssrf 11, fireteam, hydra and path traversal 8 each), 15 trufflehog
-  fields, and the gau/kiterunner method detection. Of the 50 preset fields added
-  since 2026-10-25, 3 are missing (`pathTraversalGitReconstructEnabled`,
-  `pathTraversalValidateSecretsEnabled`, `rceHeapdumpAnalysisEnabled`).
+- Not guarded: a **new** column does not have to be added. The schema covers 547
+  of the 717 preset fields; the 170 missing are mostly agent and attack fields
+  (agent 45, ssrf 11, path traversal 9, fireteam and hydra 8 each), 15 trufflehog
+  fields, and the gau/kiterunner method detection. No switch of a built-in agent
+  skill is in it.
 
 **Preset apply rules that are hand lists**
 
 | List | Where | Risk |
 |---|---|---|
 | `PRESET_EXCLUDED_FIELDS` | `webapp/src/lib/project-preset-utils.ts:58` | Derived from registry classes (now including `validator: provider_reference`): good. `UNCLASSIFIED_EXCLUDED_FIELDS` (`name`, `description`, `vhostSniCustomWordlist`, `supplyChainInputMode`) is a hand list |
-| `KEPT_WHEN_ABSENT` | `project-preset-utils.ts:94` | Complete today (12 of 12 Jev fields + 2 models). It duplicates `JEV_ENGINE_FIELDS` (`webapp/src/lib/reconSettings/jevEngine.ts:9`, a length tripwire only) and `JEV_HOOK_LABEL`; none is compared with the registry. A Jev field missing from the first is switched off by every preset apply; missing from the second, it skips the Jev-token check. PART: the literal test in `project-preset-utils.test.ts` names 5 of the 8 Jev-only flags |
-| The Jev hook set beyond those three | `AI_HOOKS` (`webapp/src/lib/mcp/engagementTools.ts:655`), the Jev-only union and cards in `TargetSection.tsx` (8), the prose in `mcp/catalogTools.ts` (8), `JEV_ONLY_COLUMNS` (`recon/tests/test_jev_settings_mapping.py`, 8) | PART (`engagementTools.test.ts` repeats the list as literals); agree today, none compared with the registry |
+| `KEPT_WHEN_ABSENT` | `project-preset-utils.ts:94` | Complete today (15 of 15 Jev fields + 2 models). It duplicates `JEV_ENGINE_FIELDS` (`webapp/src/lib/reconSettings/jevEngine.ts:9`, a length tripwire only) and `JEV_HOOK_LABEL`; none is compared with the registry. A Jev field missing from the first is switched off by every preset apply; missing from the second, it skips the Jev-token check. PART: the literal test in `project-preset-utils.test.ts` names all 11 Jev-only flags, but nothing makes it name the next one |
+| The Jev hook set beyond those three | `AI_HOOKS` (`webapp/src/lib/mcp/engagementTools.ts:655`), the Jev-only union and cards in `TargetSection.tsx` (11), the prose in `mcp/catalogTools.ts` (11), `JEV_ONLY_COLUMNS` (`recon/tests/test_jev_settings_mapping.py`, 11) | PART (`engagementTools.test.ts` repeats the list as literals); agree today, none compared with the registry |
 
 **Other presets**
 
@@ -753,6 +754,10 @@ and the webapp build cannot import across its root. So shared facts are copied.
 | Package-name charset gate | `_SC_NAME_RE` / `_sc_safe_name` (`mcp/servers/network_recon_server.py:1589-1600`, "Mirror of supply_chain_common.security.sanitize_name") <-> `_NAME_RE` / `sanitize_name` (`scanners/supply_chain_common/security.py:43-80`) | PART (`tests/test_supply_chain_mcp.py:108-114` runs hand cases against the Kali copy only, with no newline case); differ today (#147) |
 | SCA IOC matcher and its case table | `scanners/capture_proxy/ioc_match.py` and the matching half of `scanners/supply_chain_common/intel.py` <-> `webapp/src/lib/scaIntel.ts` ("every rule added here has to be added there too"); the reload window `RELOAD_CHECK_SECONDS` (`intel.py:43`, env-tunable, forwarded nowhere) <-> `RELOAD_CHECK_MS` (`scaIntel.ts:77`) | PART (`tests/test_sca_ioc_match.py:177-200` runs `PARITY_CASES` on the Python side and only checks that each host string appears in `scaIntel.test.ts`; the guard the TS header names does not exist, #138) |
 | Secret-hunter PEM and nearby-keyword checks | `scanners/github_secret_hunt/github_secret_hunt.py:411-458` ("mirrored from js_recon") <-> `recon/helpers/js_recon/patterns.py:728-770` | PART (`TestPhase0Mirror` in `tests/test_github_hunt_patterns.py` repeats cases on the hunter side). Identical today; three same-named regexes in the hunter's `SECRET_PATTERNS` (Databricks, Resend, GitHub Credentials URL) lack js_recon's 2026-11-01 boundary fixes, a copy no comment declares |
+| Injection point classes, proofs, results and reasons | what recon stamps (`recon/injection_points/normalizers.py`, `safety.py`, `scanner.py`) <-> `INJECTION_POINT_CLASSES` (`agentic/cypherfix_triage/score_model.py`), the mute catalog (`graph_db/node_filters/catalog.yaml`), the labels in `webapp/src/lib/injectionPointDisplay.ts` and `INJECTION_POINT_LEAD_OWNERS` (`agentic/orchestrator_helpers/chain_graph_writer.py`) | PART (classes: `test_injection_point_triage.py`, `test_injection_point_lead_owner.py`); reasons and their labels NONE. A reason without a label shows its raw word |
+| Hidden form fields kept from other tools | `Parameter.form_hidden` (`injection_point_mixin.py`) <-> `form_hidden()` in the partial builders (`graph_builders.py`) and every query that lists parameters for a tool | TEST (`tests/test_injection_point_partial_live.py`, live Neo4j) |
+| Sources that read only history | `ARCHIVES` (`recon/injection_points/collect.py`) <-> `ARCHIVE_ONLY` (`recon/partial_recon_modules/graph_builders.py`) | TEST (`recon/tests/test_injection_point_collect.py`; the Cypher itself in `tests/test_injection_point_partial_live.py`) |
+| Bounds and defaults of the scan's six numbers | `BOUNDS` (`recon/injection_points/scanner.py`) <-> `injectionPointScanMax*`, `...Workers`, `...Timeout` in `recon_settings/registry.yaml` | TEST (`recon/tests/test_injection_point_registration.py`) |
 | Triage tables keyed by values the writers stamp | `CONFIDENCE_BY_SOURCE` (`agentic/cypherfix_triage/score_model.py:600`) against `RECON_FINDING_SOURCES` (`recon/helpers/finding_sources.py:9-19`) and the GVM, GitHub-hunt and supply-chain writers; `JS_RECON_CLASSES` (`:477-498`) against the `finding_type` values the JS writers stamp; `URLSCAN_LEAK_CLASSES` (`:527`), `ROUTE_EXPOSURE_CLASSES` (`:505`); the report's source CASE (`reportData.ts:1384-1391`) | PART: `test_score_model.py:203-221` checks a hand tuple `FINDING_SOURCES`, never `RECON_FINDING_SOURCES`; the urlscan and route-exposure tests are hand lists; NONE for the JS classes and the report CASE; only `SECURITY_CHECK_CLASSES` is TEST (`test_fix_triage_scoring.py` reads the producers). An unknown value takes a quiet default (confidence 0.75, the secret class, "Security Check"): stale today (#127, #128) |
 | Priority Board section ids 0-3 | `SECTION_RANKED`..`SECTION_RESOLVED` (`graph_db/mixins/recon/triage_mixin.py:410-413`) <-> `TriageTable.tsx`, `SECTION_NAMES` in `webapp/src/lib/mcp/findingTools.ts:73` and again in `triageTools.ts:46` | NONE. A fifth section shows as `unknown` over MCP and the `section` filter never matches it; agree today |
 | Workspace import kinds (11) | `REPO_KINDS`, `MIRROR_KINDS`, `ALL_KINDS` (`agentic/workspace_import/detect.py:13-16`) <-> `KIND_LABELS`, `REPOSITORY_KINDS`, `MIRROR_KINDS` (`FileSystemDrawer/ImportUrlDialog.tsx:21-37`) | NONE (`transferMessages.contract.test.ts` covers failure codes only). A new kind shows its raw id and is not treated as a repository; agree today |
@@ -917,7 +922,7 @@ reads it.
 | Exports | project export archives | export writes `version: '1.1.0'`; import only checks that a version exists (`import/route.ts:246`) and is lenient section by section, with no dispatch on the version; PART (`route.retiredSettings.test.ts`, `route.ownershipToken.test.ts`) |
 | Graph data written by an older recon | Neo4j | properties renamed or added (`legacyGraph.ts`, the alias reads in 4.7) |
 | Settings fingerprints of queued jobs and past runs | `JobQueue.settingsHash`, `ScanJob.settingsHash` | a hash with no version over `FINGERPRINT_FIELDS` (`webapp/src/lib/jobQueue.ts:91-95`), which the registry decides at runtime: adding or reclassifying a traffic field changes every stored hash, so jobs queued across an update stop as `settings_changed` and MCP `get_engagement` reports `settingsChangedSince: true` though nobody touched the project (fails safe, misleading); NONE |
-| The stored triage answer | `triage_disposition`, `triage_blocker`, score and tier on finding nodes, with `triage_model_version` | readers prefer the stored answer when it is whole and never compare `triage_model_version` with `SCORE_MODEL_VERSION`; after a change to the rules or gates, findings keep their old blocker until the next triage run (inferred) |
+| The stored triage answer | `triage_disposition`, `triage_blocker`, score and tier on finding nodes, with `triage_model_version` | readers prefer the stored answer when it is whole (except the agent's proof, read live: `agentProof.ts` and `_AGENT_PROOF` in `triage_mixin.py`, pinned by `agentProof.test.ts`) and never compare `triage_model_version` with `SCORE_MODEL_VERSION`; after a change to the rules or gates, findings keep their old blocker until the next triage run (inferred) |
 | Tradecraft page copies carried forward | `tradecraft_entries` / `tradecraft_sections` (raw SQL) | an incremental refresh copies a page forward on a 304 whenever the resource's `settings_hash` equals the job's (`agentic/tradecraft/ingest/incremental.py:59`); the hash covers setting values only, so a fix to the builders or the extraction never reaches unchanged pages of sites that send ETag or Last-Modified (inferred) |
 | Armed mute rules and each run's snapshot | `ProjectNodeFilter.rules`, `NodeFilterRun.rules` | a catalog kind, field or value renamed: the reader ignores an unknown kind and drops an invalid rule (`graph_db/node_filters/model.py`), so the rule silently stops muting; only value `aliases` exist |
 | Workspace import provenance | `.import.json` in the workspace (`agentic/workspace_import/provenance.py`) | read only at `version == VERSION` (`:94`), with an HMAC keyed from `INTERNAL_API_KEY`: a version bump or a key rotation drops every record, and with it re-sync |
@@ -1214,8 +1219,8 @@ The rest is done by comparing lists directly. The checks worth repeating:
   per tool across recon and Kali.
 - **Prose identifiers and commands:** backticked identifiers in the docs against
   `git grep -w` in code; every `./redamon.sh <cmd>` against the dispatch `case`;
-  every env var in a doc table against its readers; `tool_registry.py`'s
-  proxy_brain section list against the manual's headings.
+  every env var in a doc table against its readers; the wiki's proxy_brain
+  section count against the manual's headings.
 
 When you fix an item from section 2, delete its row. When you add a new copy
 of a fact anywhere in the repository, add a row to section 4, or better, a guard

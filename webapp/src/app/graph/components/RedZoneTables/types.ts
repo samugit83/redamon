@@ -40,6 +40,7 @@ export type RedZoneTableSlug =
   | 'dnsDrift'
   | 'webCachePoison'
   | 'routeExposure'
+  | 'injectionPoints'
 
 export interface RedZoneTableResponse<T> {
   rows: T[]

@@ -541,6 +541,14 @@ def _note_unchecked(lines: list, reason: str) -> None:
 
 def run_tlsx_enrichment(combined_result: dict, settings: dict) -> dict:
     """Grab TLS certificates for open non-HTTP ports. Never raises."""
+    # Lazy: the agent image imports this module for its parser and has no
+    # dependencies of the recon.helpers package.
+    from recon.helpers import request_pacer
+    with request_pacer.tool_turn():
+        return _run_tlsx(combined_result, settings)
+
+
+def _run_tlsx(combined_result: dict, settings: dict) -> dict:
     settings = settings or {}
     combined_result.setdefault("metadata", {})
     scan_id = uuid.uuid4().hex[:12]

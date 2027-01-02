@@ -1,0 +1,190 @@
+# Five practice sites and three logging reverse proxies.
+#
+#   ./up.sh               builds and starts everything freshly
+#   ./restart.sh shop     one service (shop, intranet, api, legacy, clean, links, parts, portal) or all
+#   ./self_check.py       checks the running sites against truth.yaml
+#
+# Each site listens on port 80 at the same last number on both networks and on one port of
+# 127.0.0.1. Databases are on the internal network of their site only. Inside each container
+# /tmp/hits.jsonl has one line per request and /tmp/calls.json counts the account actions.
+#
+# A service name is also a DNS name on both shared networks, and other labs have services
+# called "api" or "portal": hence the prefix.
+name: practice-sites
+
+x-web: &web
+  restart: unless-stopped
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  pids_limit: 256
+  logging: &logging
+    driver: json-file
+    options: {max-size: "2m", max-file: "2"}
+
+x-account: &account
+  SITE_TOKEN: ${SITE_TOKEN:-qh-members-5b1f0c7e42}
+  SITE_USER: ${SITE_USER:-wren@quillhaven.test}
+  SITE_PASSWORD: ${SITE_PASSWORD:-paper-lantern-42}
+
+services:
+  shop-db:
+    image: postgres:16-alpine
+    container_name: sites-shop-db
+    environment: {POSTGRES_DB: shop, POSTGRES_USER: keeper, POSTGRES_PASSWORD: keeper-local}
+    command: [postgres, -c, shared_buffers=32MB, -c, max_connections=60]
+    volumes: ["./shop/db/shop.sql:/docker-entrypoint-initdb.d/10-shop.sql:ro"]
+    networks: [shop-data]
+    mem_limit: 256m
+    restart: unless-stopped
+    logging: *logging
+    healthcheck:
+      # Over TCP: during the first start the init script runs on a socket-only server.
+      test: ["CMD-SHELL", "pg_isready -q -h 127.0.0.1 -U keeper -d shop"]
+      interval: 3s
+      timeout: 5s
+      retries: 60
+
+  sites-shop:
+    <<: *web
+    build: {context: ., dockerfile: python.Dockerfile, args: {APP: shop}}
+    image: practice-sites-shop:local
+    container_name: sites-shop
+    environment: *account
+    depends_on: {shop-db: {condition: service_healthy}}
+    networks:
+      shop-data: {aliases: [lists.quillhaven.test]}
+      redamon: {ipv4_address: 172.18.0.109}
+      pentest: {ipv4_address: 172.28.0.109}
+    ports: ["127.0.0.1:9119:80"]
+    mem_limit: 256m
+
+  intranet-db:
+    image: mysql:8.4
+    container_name: sites-intranet-db
+    environment: {MYSQL_ROOT_PASSWORD: keeper-local}
+    command: [--skip-log-bin, --performance-schema=OFF, --mysqlx=OFF, --innodb-buffer-pool-size=32M, --innodb-redo-log-capacity=16M, --max-connections=60, --max-execution-time=8000]
+    volumes: ["./intranet/db/portal.sql:/docker-entrypoint-initdb.d/10-portal.sql:ro"]
+    networks: [intranet-data]
+    mem_limit: 640m
+    restart: unless-stopped
+    logging: *logging
+    healthcheck:
+      test: ["CMD-SHELL", "mysql -h 127.0.0.1 -uportal -pportal-local -e 'SELECT COUNT(*) FROM portal.leave_slips' >/dev/null 2>&1"]
+      interval: 4s
+      timeout: 10s
+      retries: 90
+
+  intranet-directory:
+    build: ./intranet/directory
+    image: practice-sites-directory:local
+    container_name: sites-intranet-directory
+    networks: [intranet-data]
+    mem_limit: 96m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # slapd sizes its connection table by this limit.
+    ulimits: {nofile: 1024}
+    restart: unless-stopped
+    logging: *logging
+
+  sites-intranet:
+    <<: *web
+    build: ./intranet
+    image: practice-sites-intranet:local
+    container_name: sites-intranet
+    environment: *account
+    depends_on:
+      intranet-db: {condition: service_healthy}
+      intranet-directory: {condition: service_started}
+    networks:
+      intranet-data: {aliases: [wiki.corvane.test]}
+      redamon: {ipv4_address: 172.18.0.110}
+      pentest: {ipv4_address: 172.28.0.110}
+    ports: ["127.0.0.1:9120:80"]
+    mem_limit: 256m
+
+  api-db:
+    image: mongo:7
+    container_name: sites-api-db
+    command: ["--wiredTigerCacheSizeGB", "0.25", "--quiet"]
+    networks: [api-data]
+    mem_limit: 512m
+    restart: unless-stopped
+    logging: *logging
+
+  sites-api:
+    <<: *web
+    build: ./api
+    image: practice-sites-api:local
+    container_name: sites-api
+    environment: *account
+    depends_on: [api-db]
+    networks:
+      api-data: {aliases: [hooks.skiffpost.test]}
+      redamon: {ipv4_address: 172.18.0.111}
+      pentest: {ipv4_address: 172.28.0.111}
+    ports: ["127.0.0.1:9121:80"]
+    mem_limit: 256m
+
+  sites-legacy:
+    <<: *web
+    build: ./legacy
+    image: practice-sites-legacy:local
+    container_name: sites-legacy
+    environment: *account
+    networks:
+      redamon: {ipv4_address: 172.18.0.112}
+      pentest: {ipv4_address: 172.28.0.112}
+    ports: ["127.0.0.1:9122:80"]
+    mem_limit: 512m
+
+  sites-clean:
+    <<: *web
+    build: {context: ., dockerfile: python.Dockerfile, args: {APP: clean}}
+    image: practice-sites-clean:local
+    container_name: sites-clean
+    networks:
+      redamon: {ipv4_address: 172.18.0.113}
+      pentest: {ipv4_address: 172.28.0.113}
+    ports: ["127.0.0.1:9123:80"]
+    mem_limit: 192m
+
+  # In front of ../tc_ssrf_metadata.
+  sites-links: &front
+    <<: *web
+    build: {context: ., dockerfile: python.Dockerfile, args: {APP: front}}
+    image: practice-sites-front:local
+    container_name: sites-links
+    environment: {UPSTREAM: "${LINKS_UPSTREAM:-172.28.0.98:5000}"}
+    networks:
+      redamon: {ipv4_address: 172.18.0.114}
+      pentest: {ipv4_address: 172.28.0.114}
+    ports: ["127.0.0.1:9124:80"]
+    mem_limit: 96m
+
+  # In front of ../tc_sqli_pg_waf.
+  sites-parts:
+    <<: *front
+    container_name: sites-parts
+    environment: {UPSTREAM: "${PARTS_UPSTREAM:-172.28.0.97:5000}"}
+    networks:
+      redamon: {ipv4_address: 172.18.0.115}
+      pentest: {ipv4_address: 172.28.0.115}
+    ports: ["127.0.0.1:9125:80"]
+
+  # In front of ../skiller_nosql_login.
+  sites-portal:
+    <<: *front
+    container_name: sites-portal
+    environment: {UPSTREAM: "${PORTAL_UPSTREAM:-172.28.0.92:3000}"}
+    networks:
+      redamon: {ipv4_address: 172.18.0.116}
+      pentest: {ipv4_address: 172.28.0.116}
+    ports: ["127.0.0.1:9126:80"]
+
+networks:
+  shop-data: {internal: true}
+  intranet-data: {internal: true}
+  api-data: {internal: true}
+  redamon: {external: true, name: redamon-network}
+  pentest: {external: true, name: redamon_pentest-net}

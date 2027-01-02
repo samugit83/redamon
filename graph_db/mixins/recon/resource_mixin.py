@@ -342,6 +342,8 @@ class ResourceMixin:
                                     p.source = coalesce(p.source, 'resource_enum'),
                                     p.is_ai_prompt_injectable = COALESCE($is_ai_prompt_injectable, p.is_ai_prompt_injectable),
                                     p.ai_tool_arg_path = COALESCE($ai_tool_arg_path, p.ai_tool_arg_path),
+                                    // A crawler reports it as input: hidden no more.
+                                    p.form_hidden = null,
                                     p.updated_at = datetime()
                                 """,
                                 name=param_name, position="query", endpoint_path=path, baseurl=base_url,
@@ -399,6 +401,8 @@ class ResourceMixin:
                                     p.source = coalesce(p.source, 'resource_enum'),
                                     p.is_ai_prompt_injectable = COALESCE($is_ai_prompt_injectable, p.is_ai_prompt_injectable),
                                     p.ai_tool_arg_path = COALESCE($ai_tool_arg_path, p.ai_tool_arg_path),
+                                    // A crawler reports it as input: hidden no more.
+                                    p.form_hidden = null,
                                     p.updated_at = datetime()
                                 """,
                                 name=param_name, position="path", endpoint_path=path, baseurl=base_url,
@@ -460,6 +464,8 @@ class ResourceMixin:
                                     p.source = coalesce(p.source, 'resource_enum'),
                                     p.is_ai_prompt_injectable = COALESCE($is_ai_prompt_injectable, p.is_ai_prompt_injectable),
                                     p.ai_tool_arg_path = COALESCE($ai_tool_arg_path, p.ai_tool_arg_path),
+                                    // A crawler reports it as input: hidden no more.
+                                    p.form_hidden = null,
                                     p.updated_at = datetime()
                                 """,
                                 name=param_name, position="body", endpoint_path=path, baseurl=base_url,

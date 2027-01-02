@@ -1,0 +1,4 @@
+{% extends "layout.html" %}
+{% block body %}
+<table>{% for n in names %}<tr><td>{{ n }}</td><td>{{ prices[n][0] }}</td><td>{{ prices[n][1] }}</td></tr>{% endfor %}</table><p><a href="/prices">All prices</a></p>
+{% endblock %}

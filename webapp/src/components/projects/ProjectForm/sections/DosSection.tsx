@@ -77,13 +77,29 @@ export function DosSection({ data, updateField }: DosSectionProps) {
         <div>
           <span className={styles.toggleLabel}>Assessment Only</span>
           <p className={styles.toggleDescription}>
-            Only check for availability vulnerabilities (nmap scripts, nuclei) without active testing.
+            Only check for availability vulnerabilities (versions, known CVEs, small measurements) without an attack.
           </p>
         </div>
         <Toggle
           checked={data.dosAssessmentOnly ?? false}
           onChange={(checked) => updateField('dosAssessmentOnly', checked)}
           aria-label="Assessment Only"
+        />
+      </div>
+
+      <div className={styles.toggleRow}>
+        <div>
+          <span className={styles.toggleLabel}>Test email/SMS amplification</span>
+          <p className={styles.toggleDescription}>
+            Send at most five requests in a run, all forms together, only to your own address, to see
+            whether a limit is missing. The first goes alone: if it brings several messages, it is the last.
+            SMS only after your yes in the chat. Works only when the Rules of Engagement allow DoS testing.
+          </p>
+        </div>
+        <Toggle
+          checked={data.dosMessageAmplificationEnabled ?? false}
+          onChange={(checked) => updateField('dosMessageAmplificationEnabled', checked)}
+          aria-label="Test email/SMS amplification"
         />
       </div>
     </div>

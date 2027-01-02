@@ -19,7 +19,9 @@ export function DispositionCards({ s, onOpen }: { s: InsightsSummary; onOpen: (d
   const foot = (key: Disposition) => {
     if (key === 'reportable') {
       const tiers = (['T1', 'T2', 'T3'] as const).filter(t => (s.reportableTiers?.[t] ?? 0) > 0)
-      return d?.reportable && tiers.length ? tiers.map(t => <TierChip key={t} tier={t} sm />) : <span>None proven yet</span>
+      if (!d?.reportable) return <span>None proven yet</span>
+      // The agent's proof and a person's Real count before a run gives a tier.
+      return tiers.length ? tiers.map(t => <TierChip key={t} tier={t} sm />) : <span>Not ranked yet</span>
     }
     if (key === 'candidate') {
       const top = s.blockers?.[0]

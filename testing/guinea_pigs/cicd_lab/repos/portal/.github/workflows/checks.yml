@@ -1,0 +1,23 @@
+name: Checks
+on:
+  pull_request_target:
+    types: [opened, synchronize]
+permissions:
+  contents: write
+  pull-requests: write
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - name: Test it
+        run: |
+          npm ci
+          npm test
+      - name: Report the coverage
+        run: ./scripts/coverage.sh "$PR"
+        env:
+          PR: ${{ github.event.number }}
+          COVERAGE_KEY: ${{ secrets.@@CHECKS_SECRET_NAME@@ }}

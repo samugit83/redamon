@@ -1,0 +1,3 @@
+{% extends "layout.html" %}{% set title = "Journal" %}
+{% block body %}<h1>Journal</h1>{% for slug, p in posts.items() %}<article><h2><a href="/journal/{{ slug }}">{{ p.title }}</a></h2><small>{{ p.date }}, {{ p.by }}</small><p>{{ p.text[0] }}</p></article>{% endfor %}
+<h2>Archive</h2><p>{% for m, n in [("2025-04", "April"), ("2025-03", "March"), ("2025-02", "February")] %}<a href="/journal/archive?month={{ m }}">{{ n }} 2025</a> {% endfor %}</p>{% endblock %}

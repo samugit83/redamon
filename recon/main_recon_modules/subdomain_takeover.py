@@ -51,6 +51,8 @@ from recon.helpers import (
 from recon.helpers import request_pacer, tool_log
 from recon.helpers.docker_helpers import run_tool_container, tool_container_name
 from recon.helpers.takeover_helpers import (
+    BADDNS_MODULES,
+    BADDNS_WEB_MODULES,
     is_placeholder_provider,
     provider_from_sans,
     same_provider_family,
@@ -588,10 +590,34 @@ def run_subdomain_takeover_isolated(combined_result: dict, settings: dict) -> di
 # =============================================================================
 # Subjack (native binary invocation)
 # =============================================================================
-def _run_subjack(
+def _run_subjack(subdomains: list[str], work_dir: Path, settings: dict) -> list[dict]:
+    """Subjack over every name: one run, or groups of names under a RoE ceiling.
+
+    It asks each name once and has no option for a rate (12 names in 22 ms, with
+    -t 1 too), so a group is as many names as one second may hold.
+    """
+    ceiling = request_pacer.ceiling()
+    if not ceiling:
+        return _run_subjack_once(subdomains, work_dir, settings)
+    size, rows = max(1, int(ceiling)), []
+    budget = max(60, int(settings.get("SUBJACK_RUN_TIMEOUT", 900)))
+    deadline = time.monotonic() + budget
+    print(f"[*][Takeover][Subjack] {size} name(s) at a time under the {ceiling:g} rps RoE ceiling")
+    for start in range(0, len(subdomains), size):
+        left = deadline - time.monotonic()
+        if left <= 0:
+            _note_layer_unchecked("Subjack", subdomains[start:], f"timed out after {budget}s")
+            break
+        rows += _run_subjack_once(subdomains[start:start + size], work_dir, settings, budget_s=left)
+    return rows
+
+
+@request_pacer.tool_turn()
+def _run_subjack_once(
     subdomains: list[str],
     work_dir: Path,
     settings: dict,
+    budget_s: float | None = None,
 ) -> list[dict]:
     """
     Execute subjack as a subprocess, return parsed JSON rows.
@@ -605,6 +631,7 @@ def _run_subjack(
 
     targets_file = work_dir / "subjack_targets.txt"
     output_file = work_dir / "subjack_results.json"
+    output_file.unlink(missing_ok=True)
     targets_file.write_text("\n".join(subdomains) + "\n", encoding="utf-8")
 
     cmd = build_subjack_command(
@@ -620,10 +647,11 @@ def _run_subjack(
         verbose=False,
     )
 
-    print(f"[*][Takeover][Subjack] {' '.join(cmd)}")
+    if budget_s is None:
+        print(f"[*][Takeover][Subjack] {' '.join(cmd)}")
 
     # Subjack is long-running under pathological conditions -- hard cap.
-    run_timeout = max(60, int(settings.get("SUBJACK_RUN_TIMEOUT", 900)))
+    run_timeout = budget_s or max(60, int(settings.get("SUBJACK_RUN_TIMEOUT", 900)))
     started = time.monotonic()
     try:
         proc = subprocess.run(
@@ -639,8 +667,8 @@ def _run_subjack(
                         files=[str(output_file)])
         # It never says which names it reached, so every one stays unchecked;
         # the rows it already wrote are still real findings.
-        print(f"[!][Takeover][Subjack] run timed out after {run_timeout}s")
-        _note_layer_unchecked("Subjack", subdomains, f"timed out after {run_timeout}s")
+        print(f"[!][Takeover][Subjack] run timed out after {run_timeout:.0f}s")
+        _note_layer_unchecked("Subjack", subdomains, f"timed out after {run_timeout:.0f}s")
         return _load_subjack_json(output_file) if output_file.exists() else []
     except FileNotFoundError:
         print("[!][Takeover][Subjack] binary not available")
@@ -849,6 +877,16 @@ def _run_baddns(
     modules = settings.get("BADDNS_MODULES", list(BADDNS_DEFAULT_MODULES))
     if isinstance(modules, str):
         modules = [m.strip() for m in modules.split(",") if m.strip()]
+    if request_pacer.ceiling():
+        # As build_baddns_command reads the list: nothing valid in it means the default.
+        modules = [m for m in modules if m in BADDNS_MODULES] or list(BADDNS_DEFAULT_MODULES)
+        web = [m for m in modules if m in BADDNS_WEB_MODULES]
+        modules = [m for m in modules if m not in BADDNS_WEB_MODULES]
+        if web:
+            _note_layer_unchecked("BadDNS", subdomains, f"web checks ({', '.join(web)}) not run: they cannot "
+                                  f"hold the {request_pacer.ceiling():g} rps RoE ceiling")
+        if not modules:
+            return []
 
     nameservers = settings.get("BADDNS_NAMESERVERS", []) or []
     if isinstance(nameservers, str):

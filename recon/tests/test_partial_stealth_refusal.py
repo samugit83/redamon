@@ -151,7 +151,7 @@ class TestEveryStealthOffToolIsRefused:
     # The tools the audit found forcing their switch back on (R-10), plus
     # OpenAPI, which refused inside its module already.
     AUDITED = {"Masscan", "Hakrawler", "ZapAjaxSpider", "Ffuf", "Kiterunner", "VhostSni",
-               "WebCachePoison", "RouteExposure", "OpenAPI"}
+               "WebCachePoison", "RouteExposure", "OpenAPI", "InjectionPointScan"}
     # Stealth sets these tools' switch to true or only lowers their rates.
     THROTTLED = {"Katana", "Gau", "ParamSpider", "GraphqlScan", "Naabu", "Nmap", "Httpx",
                  "Nuclei", "SecurityChecks", "SubdomainDiscovery"}

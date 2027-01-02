@@ -65,6 +65,12 @@ export const KNOWN_ATTACK_PATH_CONFIG: Record<string, { label: string; shortLabe
     color: 'var(--status-warning)',
     bgColor: 'rgba(245, 158, 11, 0.15)',
   },
+  supply_chain_cicd: {
+    label: 'CI/CD and Supply Chain',
+    shortLabel: 'CICD',
+    color: 'var(--accent-steel, #7393b3)',
+    bgColor: 'rgba(115, 147, 179, 0.15)',
+  },
   brute_force_credential_guess: {
     label: 'Credential Testing',
     shortLabel: 'CRED',
@@ -89,11 +95,29 @@ export const KNOWN_ATTACK_PATH_CONFIG: Record<string, { label: string; shortLabe
     color: 'var(--accent-info, #06b6d4)',
     bgColor: 'rgba(6, 182, 212, 0.15)',
   },
+  orm_nosql_injection: {
+    label: 'ORM / NoSQL Injection',
+    shortLabel: 'NOSQL',
+    color: 'var(--accent-green, #22c55e)',
+    bgColor: 'rgba(34, 197, 94, 0.15)',
+  },
   xss: {
     label: 'Cross-Site Scripting',
     shortLabel: 'XSS',
     color: 'var(--accent-success, #10b981)',
     bgColor: 'rgba(16, 185, 129, 0.15)',
+  },
+  client_side_dom: {
+    label: 'Client-Side DOM Attacks',
+    shortLabel: 'DOM',
+    color: 'var(--accent-umber, #8f7355)',
+    bgColor: 'rgba(143, 115, 85, 0.15)',
+  },
+  cross_origin_attacks: {
+    label: 'Cross-Origin Attacks',
+    shortLabel: 'XSITE',
+    color: 'var(--accent-ice, #a5d8f3)',
+    bgColor: 'rgba(165, 216, 243, 0.15)',
   },
   ssrf: {
     label: 'Server-Side Request Forgery',
@@ -113,17 +137,65 @@ export const KNOWN_ATTACK_PATH_CONFIG: Record<string, { label: string; shortLabe
     color: 'var(--accent-amber, #f59e0b)',
     bgColor: 'rgba(245, 158, 11, 0.15)',
   },
+  template_injection: {
+    label: 'Template Injection',
+    shortLabel: 'SSTI',
+    color: 'var(--accent-sky, #0ea5e9)',
+    bgColor: 'rgba(14, 165, 233, 0.15)',
+  },
   path_traversal: {
     label: 'Path Traversal / LFI / RFI',
     shortLabel: 'PATH',
     color: 'var(--accent-teal, #14b8a6)',
     bgColor: 'rgba(20, 184, 166, 0.15)',
   },
+  race_condition: {
+    label: 'Race Conditions',
+    shortLabel: 'RACE',
+    color: 'var(--accent-sand, #d6b27c)',
+    bgColor: 'rgba(214, 178, 124, 0.15)',
+  },
+  business_logic: {
+    label: 'Business Logic',
+    shortLabel: 'LOGIC',
+    color: 'var(--accent-copper, #c2703d)',
+    bgColor: 'rgba(194, 112, 61, 0.15)',
+  },
+  api_protocol_attacks: {
+    label: 'API Protocol Attacks',
+    shortLabel: 'API',
+    color: 'var(--accent-plum, #a0628f)',
+    bgColor: 'rgba(160, 98, 143, 0.15)',
+  },
+  parser_differential: {
+    label: 'Parser Differentials',
+    shortLabel: 'PARSE',
+    color: 'var(--accent-salmon, #f898a0)',
+    bgColor: 'rgba(248, 152, 160, 0.15)',
+  },
   access_control: {
     label: 'Broken Access Control',
     shortLabel: 'AUTHZ',
     color: 'var(--accent-indigo, #6366f1)',
     bgColor: 'rgba(99, 102, 241, 0.15)',
+  },
+  federated_identity: {
+    label: 'OAuth / OIDC / SAML',
+    shortLabel: 'SSO',
+    color: 'var(--accent-fuchsia, #d946ef)',
+    bgColor: 'rgba(217, 70, 239, 0.15)',
+  },
+  account_takeover: {
+    label: 'Account Takeover',
+    shortLabel: 'ATO',
+    color: 'var(--accent-yellow, #eab308)',
+    bgColor: 'rgba(234, 179, 8, 0.15)',
+  },
+  web_cache_poisoning: {
+    label: 'Web Cache Poisoning',
+    shortLabel: 'CACHE',
+    color: 'var(--accent-olive, #6b8e23)',
+    bgColor: 'rgba(107, 142, 35, 0.15)',
   },
   http_request_smuggling: {
     label: 'HTTP Request Smuggling / Desync',
@@ -142,6 +214,18 @@ export const KNOWN_ATTACK_PATH_CONFIG: Record<string, { label: string; shortLabe
     shortLabel: 'CRYPT',
     color: 'var(--accent-violet, #a855f7)',
     bgColor: 'rgba(168, 85, 247, 0.15)',
+  },
+  llm_application_attack: {
+    label: 'AI Feature Attacks',
+    shortLabel: 'AI',
+    color: 'var(--accent-sage, #a3b18a)',
+    bgColor: 'rgba(163, 177, 138, 0.15)',
+  },
+  cloud_iam: {
+    label: 'Cloud IAM',
+    shortLabel: 'CLOUD',
+    color: 'var(--accent-lilac, #c9a0dc)',
+    bgColor: 'rgba(201, 160, 220, 0.15)',
   },
 }
 

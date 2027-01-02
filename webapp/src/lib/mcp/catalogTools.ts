@@ -179,6 +179,15 @@ const NOTES = [
     'leads for the agent (needs_agent_confirmation true, severity info, hidden from reports until ' +
     'confirmed) and findings a signature proves (real severity). It runs whenever active scanning ' +
     'runs, with no scanModules phase of its own, and sends GET and HEAD only.',
+  'injectionPointScanEnabled labels the input fields recon found (injection_hints on the Parameter) and ' +
+    'writes info-severity SSRF leads for the agent (Vulnerability source injection_point_scan, ' +
+    'needs_agent_confirmation true, hidden from reports until confirmed). That switch alone sends no ' +
+    'request. injectionPointScanProbeUrlFields adds the tests: GET requests with unusual values that ' +
+    'look for SQL, XPath, LDAP, template and NoSQL injection. injectionPointScanProbeBodyFields adds form ' +
+    'and JSON fields, with POST, which can create records or send emails on the target: turn it on only ' +
+    'when the person asked for it. A field that reacts becomes the same kind ' +
+    'of lead, and injection_result on the Parameter says what each test ended with (reacted, quiet, ' +
+    'blocked, skipped). blocked and skipped mean not checked, never clean.',
   'urlscanEnabled reads public urlscan.io history only; RedAmon never submits a urlscan scan. ' +
     'Its findings (Vulnerability source urlscan_leak: leaked one-time links, sensitive files, ' +
     'open redirects, problem and takeover pages; Secret source urlscan) are "seen on urlscan", ' +
@@ -195,7 +204,8 @@ const NOTES = [
     'each hook\'s effective engine.',
   'Jev-only hooks have TWO levels: aiInPipeline, then the hook\'s own *Jev* flag (ffufJevBasePaths, ' +
     'httpxJevPageType, resourceEnumJevToolHealth, hakrawlerJevSeedOrder, serializedScanJevRank, ' +
-    'routeExposureJevRank, routeExposureJevWallCheck, routeExposureJevAssess). ' +
+    'routeExposureJevRank, routeExposureJevWallCheck, routeExposureJevAssess, ' +
+    'injectionPointScanJevRank, injectionPointScanJevErrors, injectionPointScanJevSsrf). ' +
     'They have no LLM engine, aiInPipeline does not set or reset them, and switching one ON is ' +
     'refused unless the project selects a Jev provider (jevProviderId) on its owner\'s account. ' +
     'Page types, base paths and seed order take ' +
@@ -207,7 +217,12 @@ const NOTES = [
     'after the always-requested floor, and each lead gets Jev\'s route_jev_kind, ' +
     'route_jev_sensitivity and anon_page_class, the order the access_control skill confirms them ' +
     'in (most sensitive first, a login wall, error page or public content last; no lead is ' +
-    'ever dropped). The tool-health check records ' +
+    'ever dropped). The three injection point hooks need injectionPointScanEnabled, the first ' +
+    'two also one of its test switches: they pick which fields without a hint are tested when a ' +
+    'limit cuts, note on the Parameter what an unexplained error page looks like ' +
+    '(injection_jev_error), and score each SSRF lead (injection_jev_fetch), the order the agent ' +
+    'checks them in. They only order and annotate: no finding is created, dropped or re-rated. ' +
+    'The tool-health check records ' +
     'its verdict in the recon output. Without a token, or when Jev cannot answer, each step runs ' +
     'exactly as it does without AI.',
 ]

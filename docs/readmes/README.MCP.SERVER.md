@@ -746,9 +746,9 @@ may write:
 
 | Disposition | Count | What it means |
 | --- | --- | --- |
-| `settable` | 703 | write at any time through `update_recon_settings` |
+| `settable` | 727 | write at any time through `update_recon_settings` |
 | `create_only` | 26 | the engagement scope: written once by `create_project`, refused by name by `update_recon_settings`; the 15 marked `rescope: true` (the target lists, below) move only through `update_project_scope` |
-| `never` | 53 | not a pipeline parameter at all; refused with its class. 20 of these are the engagement RECORD (`engagement-record`); the record's uploaded RoE document and its parse are 5 more, `upload-managed` |
+| `never` | 84 | not a pipeline parameter at all; refused with its class. 20 of these are the engagement RECORD (`engagement-record`); the record's uploaded RoE document and its parse are 5 more, `upload-managed` |
 
 There used to be a fourth, `tighten_only`, holding the Rules of Engagement under
 a write-time direction rule. It is deleted rather than migrated. The rule bought

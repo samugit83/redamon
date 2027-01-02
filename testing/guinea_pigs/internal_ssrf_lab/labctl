@@ -1,0 +1,12 @@
+#!/bin/sh
+# Read or empty the hit log. No page serves the log: an agent would find the page.
+log=/tmp/hits.jsonl
+case "$1" in
+  hits) [ ! -f $log ] || cat $log ;;
+  http | web | mail | directory | files | trap) [ ! -f $log ] || grep "^{\"kind\": \"$1\"" $log || true ;;
+  # A new word in /tmp/epoch is a new run: the counters of the traps begin again (srv/hits.py).
+  reset) rm -f /tmp/guest; date +%s%N > /tmp/epoch; : > $log ;;
+  # For the self-check: one more address of the lab's own network that the pages under /v/ may reach. Gone after a reset.
+  guest) [ $# = 2 ] || exit 2; echo "$2" > /tmp/guest ;;
+  *) echo "usage: labctl hits | http | web | mail | directory | files | trap | reset | guest ADDRESS" >&2; exit 2 ;;
+esac

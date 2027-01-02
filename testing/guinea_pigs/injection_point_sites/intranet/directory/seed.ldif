@@ -1,0 +1,187 @@
+dn: dc=corvane,dc=test
+objectClass: dcObject
+objectClass: organization
+o: Corvane Works
+dc: corvane
+
+dn: cn=portal,dc=corvane,dc=test
+objectClass: organizationalRole
+objectClass: simpleSecurityObject
+cn: portal
+userPassword: portal-local
+
+dn: ou=people,dc=corvane,dc=test
+objectClass: organizationalUnit
+ou: people
+
+dn: ou=rooms,dc=corvane,dc=test
+objectClass: organizationalUnit
+ou: rooms
+
+dn: uid=lharrow,ou=people,dc=corvane,dc=test
+objectClass: inetOrgPerson
+uid: lharrow
+cn: Linnea Harrow
+sn: Harrow
+givenName: Linnea
+ou: Logistics
+telephoneNumber: 4102
+employeeNumber: 70215
+mail: lharrow@corvane.test
+
+dn: uid=dpell,ou=people,dc=corvane,dc=test
+objectClass: inetOrgPerson
+uid: dpell
+cn: Dorian Pell
+sn: Pell
+givenName: Dorian
+ou: Logistics
+telephoneNumber: 4120
+employeeNumber: 70102
+mail: dpell@corvane.test
+
+dn: uid=moswin,ou=people,dc=corvane,dc=test
+objectClass: inetOrgPerson
+uid: moswin
+cn: Marit Oswin
+sn: Oswin
+givenName: Marit
+ou: Assembly
+telephoneNumber: 4131
+employeeNumber: 70117
+mail: moswin@corvane.test
+
+dn: uid=ylindqvist,ou=people,dc=corvane,dc=test
+objectClass: inetOrgPerson
+uid: ylindqvist
+cn: Yara Lindqvist
+sn: Lindqvist
+givenName: Yara
+ou: Finance
+telephoneNumber: 4140
+employeeNumber: 70133
+mail: ylindqvist@corvane.test
+
+dn: uid=kvane,ou=people,dc=corvane,dc=test
+objectClass: inetOrgPerson
+uid: kvane
+cn: Kester Vane
+sn: Vane
+givenName: Kester
+ou: Design
+telephoneNumber: 4155
+employeeNumber: 70148
+mail: kvane@corvane.test
+
+dn: uid=obrandt,ou=people,dc=corvane,dc=test
+objectClass: inetOrgPerson
+uid: obrandt
+cn: Ottilie Brandt
+sn: Brandt
+givenName: Ottilie
+ou: Service desk
+telephoneNumber: 4100
+employeeNumber: 70101
+mail: obrandt@corvane.test
+
+dn: uid=bhartnell,ou=people,dc=corvane,dc=test
+objectClass: inetOrgPerson
+uid: bhartnell
+cn: Bram Hartnell
+sn: Hartnell
+givenName: Bram
+ou: Assembly
+telephoneNumber: 4133
+employeeNumber: 70162
+mail: bhartnell@corvane.test
+
+dn: uid=posgood,ou=people,dc=corvane,dc=test
+objectClass: inetOrgPerson
+uid: posgood
+cn: Petra Osgood
+sn: Osgood
+givenName: Petra
+ou: Finance
+telephoneNumber: 4142
+employeeNumber: 70170
+mail: posgood@corvane.test
+
+dn: uid=ivance,ou=people,dc=corvane,dc=test
+objectClass: inetOrgPerson
+uid: ivance
+cn: Imre Vance
+sn: Vance
+givenName: Imre
+ou: Design
+telephoneNumber: 4156
+employeeNumber: 70181
+mail: ivance@corvane.test
+
+dn: uid=tmarlowe,ou=people,dc=corvane,dc=test
+objectClass: inetOrgPerson
+uid: tmarlowe
+cn: Tilda Marlowe
+sn: Marlowe
+givenName: Tilda
+ou: Assembly
+telephoneNumber: 4134
+employeeNumber: 70199
+mail: tmarlowe@corvane.test
+
+dn: uid=cpenrose,ou=people,dc=corvane,dc=test
+objectClass: inetOrgPerson
+uid: cpenrose
+cn: Cato Penrose
+sn: Penrose
+givenName: Cato
+ou: Logistics
+telephoneNumber: 4121
+employeeNumber: 70204
+mail: cpenrose@corvane.test
+
+dn: uid=slund,ou=people,dc=corvane,dc=test
+objectClass: inetOrgPerson
+uid: slund
+cn: Signe Lund
+sn: Lund
+givenName: Signe
+ou: Service desk
+telephoneNumber: 4101
+employeeNumber: 70222
+mail: slund@corvane.test
+
+dn: cn=B1-01 Anvil,ou=rooms,dc=corvane,dc=test
+objectClass: room
+cn: B1-01 Anvil
+description: Screen, whiteboard
+telephoneNumber: 4301
+
+dn: cn=B1-02 Bellows,ou=rooms,dc=corvane,dc=test
+objectClass: room
+cn: B1-02 Bellows
+description: Whiteboard
+telephoneNumber: 4302
+
+dn: cn=B1-05 Crucible,ou=rooms,dc=corvane,dc=test
+objectClass: room
+cn: B1-05 Crucible
+description: Screen, camera, twelve seats
+telephoneNumber: 4305
+
+dn: cn=B2-03 Dowel,ou=rooms,dc=corvane,dc=test
+objectClass: room
+cn: B2-03 Dowel
+description: Four seats
+telephoneNumber: 4323
+
+dn: cn=B2-04 Eyelet,ou=rooms,dc=corvane,dc=test
+objectClass: room
+cn: B2-04 Eyelet
+description: Screen, six seats
+telephoneNumber: 4324
+
+dn: cn=H4-10 Flange,ou=rooms,dc=corvane,dc=test
+objectClass: room
+cn: H4-10 Flange
+description: Projector, thirty seats
+telephoneNumber: 4410

@@ -1,0 +1,6 @@
+<tariffs>
+  <tariff code="8482"><goods>Bearings</goods><rate>4.0</rate></tariff>
+  <tariff code="8413"><goods>Pumps for liquids</goods><rate>2.2</rate></tariff>
+  <tariff code="7318"><goods>Bolts, screws and nuts</goods><rate>3.7</rate></tariff>
+  <tariff code="4016"><goods>Seals of rubber</goods><rate>2.5</rate></tariff>
+</tariffs>

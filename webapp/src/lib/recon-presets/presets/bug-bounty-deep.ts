@@ -279,6 +279,7 @@ Bug bounty hunters who have already triaged a target (perhaps with the Quick Win
     serializedScanEnabled: true,
     // Route exposure: unauthenticated internal/admin/debug routes, exposed .git/.env/backups, PII in responses.
     routeExposureEnabled: true,
+    injectionPointScanEnabled: true,
     securityCheckEnabled: true,
     securityCheckDirectIpHttp: true,
     securityCheckDirectIpHttps: true,

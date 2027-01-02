@@ -1,0 +1,4 @@
+{% extends "layout.html" %}
+{% block body %}
+<p>{% for t in topics %}<a href="/tips?topic={{ t }}">{{ t }}</a> {% endfor %}</p><h2>{{ topic }}, and two more</h2><ul>{% for l in lines %}<li>{{ l }}</li>{% endfor %}</ul><p>More about <a href="/search?q=window&amp;area=Windows">windows</a> and <a href="/search?q=desk&amp;area=Offices">desks</a>.</p>
+{% endblock %}

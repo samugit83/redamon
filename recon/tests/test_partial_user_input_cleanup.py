@@ -182,6 +182,16 @@ def test_route_exposure_marks_its_user_input_completed_in_its_project():
         ui_id, "completed", {"findings": 1}, user_id="u1", project_id="p1")
 
 
+def test_the_injection_point_scan_marks_its_user_input_completed_in_its_project():
+    import recon.partial_recon_modules.injection_point_scanning as ip
+    client = MagicMock()
+    client.link_injection_point_user_input.return_value = 1
+    ip._record_user_urls(client, ["http://192.0.2.10/x?url=1"], ["ip-targets.p1"], "u1", "p1", [{"family": "ssrf"}])
+    ui_id = client.create_user_input_node.call_args.kwargs["user_input_data"]["id"]
+    client.update_user_input_status.assert_called_once_with(
+        ui_id, "completed", {"findings": 1}, user_id="u1", project_id="p1")
+
+
 def test_openapi_marks_its_user_input_completed_in_its_project():
     import recon.partial_recon_modules.openapi_recon as oa
     client = MagicMock()

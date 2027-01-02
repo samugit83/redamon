@@ -510,6 +510,26 @@ export const reconPresetSchema = z.object({
   routeExposureJevRank: bool,
   routeExposureJevWallCheck: bool,
   routeExposureJevAssess: bool,
+  injectionPointScanEnabled: bool,
+  injectionPointScanProbeUrlFields: bool,
+  injectionPointScanProbeBodyFields: bool,
+  injectionPointScanProbeNames: bool,
+  injectionPointScanUseLogin: bool,
+  injectionPointScanQuery: bool,
+  injectionPointScanLdap: bool,
+  injectionPointScanTemplate: bool,
+  injectionPointScanNosql: bool,
+  injectionPointScanRedirect: bool,
+  injectionPointScanSoap: bool,
+  injectionPointScanJevRank: bool,
+  injectionPointScanJevErrors: bool,
+  injectionPointScanJevSsrf: bool,
+  injectionPointScanMaxRps: float,
+  injectionPointScanWorkers: int,
+  injectionPointScanTimeout: int,
+  injectionPointScanMaxFieldsPerHost: int,
+  injectionPointScanMaxRequestsPerField: int,
+  injectionPointScanMaxRequestsTotal: int,
 
   // -- CVE Lookup --
   cveLookupEnabled: bool,
@@ -1118,6 +1138,28 @@ OpenAPI source URLs and the project Authenticated Session profile are project-sp
 - routeExposureJevWallCheck: boolean - Ask Jev whether an HTML lead the deterministic page check kept is really a login wall, error page or placeholder; the page class is saved on the lead and a wall at confidence >= 70 is confirmed last. Never drops a lead. Same gating and token rule. Default false.
 - routeExposureJevAssess: boolean - Ask Jev which kind of route each lead is and how sensitive its answer is, from the evidence alone (never the route class or a value); both are saved on the lead and the agent confirms the most sensitive first, public content last. Never drops a lead or rewrites its route class. Same gating and token rule. Default false.
 - routeExposureCacheRider: boolean - On a personalised, sensitive logged-in route, check whether the answer is cacheable to an anonymous visitor; never plants or fetches from cache. Default true.
+
+### Injection Point Scan
+- injectionPointScanEnabled: boolean - Label the input fields recon found (links, forms, OpenAPI, JS) by probable use and write an info-severity SSRF lead for the agent on each field whose address the server may fetch. This switch alone sends no request. Needs resourceEnum. Default false.
+- injectionPointScanProbeUrlFields: boolean - Also test those fields with GET (links and GET forms) for SQL, XPath, LDAP, template and NoSQL injection. Visible in the target's logs; forced off by stealth. Default false.
+- injectionPointScanProbeBodyFields: boolean - Also test form and JSON fields, with POST. This can create records or send emails on the target: leave it off unless the user asks for it in words. Forced off by stealth. Default false.
+- injectionPointScanProbeNames: boolean - Test the field's name as well as its value. Default true.
+- injectionPointScanUseLogin: boolean - Send the tests logged in where the authentication profile covers the host. Default true.
+- injectionPointScanQuery: boolean - Look for SQL and XPath injection. Default true.
+- injectionPointScanLdap: boolean - Look for LDAP injection. Default true.
+- injectionPointScanTemplate: boolean - Look for template injection, with arithmetic only. Default true.
+- injectionPointScanNosql: boolean - Look for NoSQL (MongoDB) injection. Default true.
+- injectionPointScanRedirect: boolean - Look for open redirects, with a host name that does not exist. Default true.
+- injectionPointScanSoap: boolean - Ask pages that look like a SOAP service for ?wsdl and store its operations. Needs injectionPointScanProbeUrlFields. Default true.
+- injectionPointScanJevRank: boolean - When a host has more fields than the limits allow, TypeSafe AI Jev picks which of the fields no rule recognises are tested first. Only when aiInPipeline=true, injectionPointScanEnabled=true and a test switch is on; needs a Jev provider selected for the project (jevProviderId). Creates and drops no finding. Default false.
+- injectionPointScanJevErrors: boolean - When a test breaks a page and no known message explains it, Jev says what the error looks like, as a note for the agent, not a finding. Same gating and provider rule. Default false.
+- injectionPointScanJevSsrf: boolean - Jev scores how likely the server itself opens the address of each SSRF lead, and the agent checks the highest first. Needs no test switch; otherwise the same gating and provider rule. Default false.
+- injectionPointScanMaxRps: number - Requests per second across all hosts (1-50), capped to the RoE ceiling. Default 5.
+- injectionPointScanWorkers: integer - Pages tested at once (1-16). Default 4.
+- injectionPointScanTimeout: integer - Seconds to wait for one answer (2-60). Default 10.
+- injectionPointScanMaxFieldsPerHost: integer - Fields tested on one host (10-5000), recognised ones first. Default 200.
+- injectionPointScanMaxRequestsPerField: integer - Requests one field may take, value and name together (20-400). Default 120.
+- injectionPointScanMaxRequestsTotal: integer - Requests of one run, per scope group of a Domain batch (100-100000). Default 10000.
 
 ## CVE Lookup
 - cveLookupEnabled: boolean

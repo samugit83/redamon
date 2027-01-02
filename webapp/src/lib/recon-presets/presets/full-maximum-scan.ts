@@ -333,6 +333,8 @@ Pentesters running a final comprehensive sweep on a target they have full author
     serializedScanEnabled: true,
     // Route exposure: unauthenticated internal/admin/debug routes, exposed .git/.env/backups, PII in responses.
     routeExposureEnabled: true,
+    injectionPointScanEnabled: true,
+    injectionPointScanProbeUrlFields: true,
     securityCheckEnabled: true,
     securityCheckDirectIpHttp: true,
     securityCheckDirectIpHttps: true,

@@ -32,6 +32,8 @@ sys.path.insert(0, str(PROJECT_ROOT))
 # AI surface recon — regex nmap product/version strings for AI runtimes
 from helpers.ai_signal_catalog import match_ai_nmap_version
 
+from recon.helpers import request_pacer
+
 
 # =============================================================================
 # Prerequisites
@@ -248,14 +250,22 @@ def build_nmap_command(target_ip: str, ports: str, output_file: str, settings: d
     TIMING = settings.get('NMAP_TIMING_TEMPLATE', 'T3')
     HOST_TIMEOUT = settings.get('NMAP_HOST_TIMEOUT', 300)
 
+    from recon.helpers.request_pacer import ceiling_rps
+    ceiling = ceiling_rps(settings)
+
     cmd = ["nmap"]
 
-    # Service version detection
+    # No nmap option paces the requests of -sV or of a script. Under a RoE ceiling
+    # the scripts do not run (D3: the vuln ones sent 215 requests in one second),
+    # and -sV asks only its first questions: one request for a web server, about
+    # six connections for a service it cannot name (141 at its own intensity 7).
     if VERSION_DETECTION:
         cmd.append("-sV")
+        if ceiling:
+            cmd.extend(["--version-intensity", "0"])
 
     # NSE vulnerability scripts
-    if SCRIPT_SCAN:
+    if SCRIPT_SCAN and not ceiling:
         cmd.extend(["--script", NSE_SCRIPTS_SAME_HOST if same_host else "vuln"])
 
     # XML output
@@ -276,9 +286,7 @@ def build_nmap_command(target_ip: str, ports: str, output_file: str, settings: d
 
     # The RoE ceiling as nmap's packet rate; the timing template alone does not
     # bound it. nmap applies --max-rate to its port and host-discovery probes,
-    # not to the -sV or NSE traffic that follows them.
-    from recon.helpers.request_pacer import ceiling_rps
-    ceiling = ceiling_rps(settings)
+    # not to the -sV traffic that follows them.
     if ceiling:
         cmd.extend(["--max-rate", f"{ceiling:g}"])
 
@@ -600,15 +608,21 @@ def run_nmap_scan(recon_data: dict, output_file: Path = None, settings: dict = N
     print(f"[*][Nmap] Total IP targets: {len(ip_list)}")
     print(f"[*][Nmap] Ports to probe: {port_string}")
     print(f"[*][Nmap] Version detection: {NMAP_VERSION_DETECTION}")
-    print(f"[*][Nmap] Script scan (vuln): {NMAP_SCRIPT_SCAN}")
+    from recon.helpers.request_pacer import ceiling_rps
+    ceiling = ceiling_rps(settings)
+    if ceiling and NMAP_SCRIPT_SCAN:
+        NMAP_SCRIPT_SCAN = False
+        print(f"[-][Nmap] Script scan (vuln): not run, it cannot hold the {ceiling:g} rps RoE ceiling")
+        _keep_every_nse_finding(f"nmap scripts not run: they cannot hold the {ceiling:g} rps RoE ceiling")
+    else:
+        print(f"[*][Nmap] Script scan (vuln): {NMAP_SCRIPT_SCAN}")
     print(f"[*][Nmap] Timing: {nmap_timing_flag(NMAP_TIMING)[1:]}")
     print(f"[*][Nmap] Host timeout: {NMAP_HOST_TIMEOUT}")
 
     nmap_parallelism = (settings or {}).get('NMAP_PARALLELISM', 5)
     # Each nmap process gets the whole RoE ceiling as its --max-rate, so two at
     # once would double it (D3): one IP at a time under a ceiling.
-    from recon.helpers.request_pacer import ceiling_rps
-    if ceiling_rps(settings):
+    if ceiling:
         nmap_parallelism = 1
         print("[*][Nmap] Parallelism: 1 IP at a time under the RoE ceiling")
     else:
@@ -625,6 +639,7 @@ def run_nmap_scan(recon_data: dict, output_file: Path = None, settings: dict = N
     scan_temp_dir = Path(f"/tmp/redamon/.nmap_scan_{scan_id}")
     scan_temp_dir.mkdir(parents=True, exist_ok=True)
 
+    @request_pacer.tool_turn()
     def _scan_single_ip(target_ip, idx, total, port_string, nmap_timeout, output_dir):
         """Scan a single IP with nmap and return parsed results.
 

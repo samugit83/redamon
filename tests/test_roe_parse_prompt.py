@@ -368,6 +368,35 @@ def test_the_controls_a_document_must_never_relax_are_tighten_only():
         # Validation sends every key JS Recon finds to its provider (TruffleHog
         # plan, step 1.14): a document may forbid it, never allow it.
         "jsReconValidateKeys": False,
+        # These run a command on the target, change its data or make it call a third
+        # party: a document may forbid them, never allow them.
+        "templateInjectionExecEnabled": False,
+        "templateInjectionStoredProbesEnabled": False,
+        "templateInjectionOobCallbackEnabled": False,
+        # What the target's assistant learns can reach its other users.
+        "llmAttackStateChangeEnabled": False,
+        # Sends POST to every form: it can create records and send e-mails.
+        "injectionPointScanProbeBodyFields": False,
+        # Registers or links accounts on the target and leaves them behind.
+        "federatedIdentityAccountChangesEnabled": False,
+        # A value may reach real visitors through a menu that one store shares between all pages.
+        "webCacheInputTestsEnabled": False,
+        # Changes a value in an account on the target; a put-back that the form refuses leaves the changed one there.
+        "crossOriginStateChangeEnabled": False,
+        # Signs up accounts that stay in the application until somebody deletes them.
+        "parserDifferentialStateChangeEnabled": False,
+        # Creates and deletes an object in somebody's cloud account; a delete that fails leaves it there.
+        "cloudIamMutationEnabled": False,
+        # Deletes a file on the target for good, if only one the agent uploaded.
+        "pathTraversalFileDeleteEnabled": False,
+        # Sends real messages through a form of the target, with at most five requests.
+        "dosMessageAmplificationEnabled": False,
+        # Changes a value of a test object for real, and can repeat a webhook delivery.
+        "apiProtocolStateChangeEnabled": False,
+        # Places, pays and refunds orders on the target.
+        "businessLogicStateChangeEnabled": False,
+        # Races orders and transfers on the target: a won race leaves a wrong balance.
+        "raceConditionStateChangeEnabled": False,
     }
     actual = {
         k: f.get("roe_safe_value") for k, f in fields().items() if f.get("roe_parse") == "tighten_only"
@@ -379,7 +408,7 @@ def test_prompts_callbacks_and_the_model_are_denied():
     for key in [
         "agentInformationalSystemPrompt", "agentExplSystemPrompt", "agentPostExplSystemPrompt",
         "agentLhost", "agentLport", "agentOpenaiModel", "agentToolPhaseMap", "attackSkillConfig",
-        "ssrfOobProvider", "ssrfCustomInternalTargets",
+        "ssrfOobProvider", "ssrfCustomInternalTargets", "templateInjectionOobProvider",
     ]:
         assert fields()[key].get("roe_parse") == "deny", key
 

@@ -69,6 +69,14 @@ describe('classifyChange: one case per class and direction', () => {
     expect(verdictOf(before, after, CO_OWNER).ok).toBe(true)
   })
 
+  test('the injection tests with POST: a person with Write turns them off, not on; the ones with GET both ways', () => {
+    const post = (from: boolean, to: boolean) =>
+      verdictOf({ injectionPointScanProbeBodyFields: from }, { injectionPointScanProbeBodyFields: to }, EDITOR)
+    expect(post(false, true).refused).toEqual([expect.objectContaining({ key: 'injectionPointScanProbeBodyFields', needs: 'manage' })])
+    expect(post(true, false).ok).toBe(true)
+    expect(verdictOf({ injectionPointScanProbeUrlFields: false }, { injectionPointScanProbeUrlFields: true }, EDITOR).ok).toBe(true)
+  })
+
   test('scope narrowed: Manage', () => {
     const before = { subdomainList: ['a.example.test', 'b.example.test'] }
     const after = { subdomainList: ['a.example.test'] }

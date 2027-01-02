@@ -35,6 +35,7 @@ import { TakeoverTable } from './TakeoverTable'
 import { ThreatIntelTable } from './ThreatIntelTable'
 import { WebCachePoisonTable } from './WebCachePoisonTable'
 import { RouteExposureTable } from './RouteExposureTable'
+import { InjectionPointTable } from './InjectionPointTable'
 import { WebInitAccessTable } from './WebInitAccessTable'
 import { AiSurfaceTable, AiRiskTable } from './AiTables'
 import { SupplyChainScaTable } from './SupplyChainScaTable'
@@ -103,6 +104,7 @@ const CASES: Case[] = [
 
 /** The sheeted tables: same contract, but the scope carries the sheet. */
 const SHEET_CASES: Case[] = [
+  { name: 'Injection Points', Component: InjectionPointTable, endpoint: 'injectionPoints', scope: 'redzone:injectionPoints:leads', header: 'Field', key: 'field', sheet: 'leads' },
   { name: 'AI Surface', Component: AiSurfaceTable, endpoint: 'aiSurface', scope: 'redzone:aiSurface:llmEndpoints', header: 'Base URL', key: 'baseUrl', sheet: 'llmEndpoints' },
   { name: 'AI Risk', Component: AiRiskTable, endpoint: 'aiRisk', scope: 'redzone:aiRisk:findings', header: 'Finding', key: 'name', sheet: 'findings' },
   { name: 'Supply Chain SCA', Component: SupplyChainScaTable, endpoint: 'supplyChainSca', scope: 'redzone:supplyChainSca:verdicts', header: 'Package', key: 'name', sheet: 'verdicts',

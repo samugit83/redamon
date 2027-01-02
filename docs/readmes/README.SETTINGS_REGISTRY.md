@@ -160,10 +160,14 @@ different effective settings with nothing failing. The golden master is what
 proves it did not, and it runs `get_settings()` itself rather than a copy of the
 order.
 
-**The ceiling applies per process.** A tool that runs several processes at once
-multiplies it: FFuf runs up to `FFUF_PARALLELISM` processes, Kiterunner up to
-`KITERUNNER_PARALLELISM`, and Arjun one per HTTP method it tests, each at the
-capped rate. The cap is not divided among them.
+**The capped number alone does not hold the ceiling.** Most tools send more in one
+second than their rate flag says, and two senders in a row add up. So the tool
+helpers translate the ceiling into a wait between two requests, run one process at
+a time and keep a second without requests around each tool
+(`recon/helpers/request_pacer.py`: `tool_turn`, `tool_delay_s`, `windowed_rate`,
+`paced_httpx`). What nothing can hold (Kiterunner, Hakrawler, the
+browsers of ZAP and of Nuclei's headless templates) does not run under a ceiling. A new tool that reaches the target needs the same: take a turn
+around it, and measure its busiest second before you trust its rate flag.
 
 ## The golden master
 

@@ -1,0 +1,15 @@
+*{box-sizing:border-box}
+body{margin:0;display:flex;min-height:100vh;font:15px/1.6 system-ui,sans-serif;color:#16232e;background:#fbfcfd}
+aside{width:15rem;padding:1.5rem;background:#10202c;color:#8fa6b8;flex-shrink:0}
+.logo{color:#fff;font-weight:700;font-size:1.2rem;text-decoration:none}.logo i{color:#43c1a4;font-style:normal}
+nav b{display:block;margin:1.2rem 0 .2rem;font-size:.75rem;text-transform:uppercase}
+nav a{display:block;color:#d9e4ec;text-decoration:none;padding:.1rem 0}nav a:hover{color:#43c1a4}
+main{padding:2rem 3rem;max-width:56rem;flex:1}
+a{color:#0d7f68}
+pre{background:#10202c;color:#d9e4ec;padding:1rem;border-radius:.4rem;overflow:auto;white-space:pre-wrap}
+table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #d8e0e6;padding:.5rem;text-align:left}
+label{display:block;margin:.6rem 0}input,textarea{font:inherit;display:block;width:100%;max-width:28rem;padding:.4rem;border:1px solid #b9c6cf;border-radius:.3rem}
+button{background:#0d7f68;color:#fff;border:0;border-radius:.3rem;padding:.5rem 1.2rem;font:inherit;cursor:pointer}
+.ok{color:#0d7f68;font-weight:600}
+.strip{background:#43c1a4;color:#10202c;padding:1rem;text-align:center;font-weight:600}
+.badge{width:8rem;height:8rem;border-radius:50%;background:#10202c;color:#fff;display:flex;align-items:center;justify-content:center;text-align:center}

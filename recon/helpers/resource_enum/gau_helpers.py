@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, Set, Tuple
 from urllib.parse import urlparse, parse_qs
 
+from recon.helpers import request_pacer
 from recon.helpers.docker_helpers import pull_image_or_use_local, run_tool_container
 from .classification import classify_parameter, classify_endpoint, infer_parameter_type
 
@@ -429,7 +430,9 @@ def verify_gau_urls(
         # A URL counts as verified only when httpx says so: on a timeout the
         # lines httpx already wrote are kept, and nothing else is.
         try:
-            if run_tool_container(cmd, tool="gau-verify", timeout=300).timed_out:
+            if run_tool_container(
+                    request_pacer.paced_httpx(cmd), tool="gau-verify",
+                    timeout=request_pacer.paced_budget(300, len(urls))).timed_out:
                 print("[!][GAU] URL verification timeout: stopped httpx, keeping only the "
                       "URLs verified so far")
         except Exception as e:
@@ -516,7 +519,9 @@ def detect_gau_methods(
         ]
 
         try:
-            options_cut = run_tool_container(cmd, tool="gau-methods", timeout=300).timed_out
+            options_cut = run_tool_container(
+                request_pacer.paced_httpx(cmd), tool="gau-methods",
+                timeout=request_pacer.paced_budget(300, len(urls))).timed_out
         except Exception as e:
             print(f"[!][GAU] Method detection error: {e}")
             return {url: ["GET"] for url in urls}
@@ -596,7 +601,9 @@ def detect_gau_methods(
             ]
 
             try:
-                get_cut = run_tool_container(get_cmd, tool="gau-methods", timeout=300).timed_out
+                get_cut = run_tool_container(
+                    request_pacer.paced_httpx(get_cmd), tool="gau-methods",
+                    timeout=request_pacer.paced_budget(300, len(urls_needing_get_check))).timed_out
 
                 if get_output_file.exists():
                     with open(get_output_file, 'r') as f:

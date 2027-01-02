@@ -1,0 +1,7 @@
+*
+!labctl
+!kiosk/
+!php/
+!srv/
+**/__pycache__/
+**/node_modules/

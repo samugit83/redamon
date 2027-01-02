@@ -68,6 +68,7 @@ export const SECTION_LOADERS = {
   VhostSniSection: () => import('./sections/VhostSniSection').then(m => m.VhostSniSection),
   WebCachePoisonSection: () => import('./sections/WebCachePoisonSection').then(m => m.WebCachePoisonSection),
   RouteExposureSection: () => import('./sections/RouteExposureSection').then(m => m.RouteExposureSection),
+  InjectionPointScanSection: () => import('./sections/InjectionPointScanSection').then(m => m.InjectionPointScanSection),
 }
 
 function SectionLoading() {
@@ -127,3 +128,4 @@ export const TakeoverSection = lazySection(SECTION_LOADERS.TakeoverSection, 'the
 export const VhostSniSection = lazySection(SECTION_LOADERS.VhostSniSection, 'the VHost SNI settings')
 export const WebCachePoisonSection = lazySection(SECTION_LOADERS.WebCachePoisonSection, 'the Web Cache Poison settings')
 export const RouteExposureSection = lazySection(SECTION_LOADERS.RouteExposureSection, 'the Route Exposure settings')
+export const InjectionPointScanSection = lazySection(SECTION_LOADERS.InjectionPointScanSection, 'the Injection Point Scan settings')

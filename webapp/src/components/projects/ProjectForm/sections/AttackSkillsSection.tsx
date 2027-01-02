@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import Link from 'next/link'
 import { SETTINGS_SKILLS_HREF } from '@/lib/settingsLinks'
-import { ChevronDown, Bug, KeyRound, Mail, Swords, Loader2, Settings, Zap, Database, Code2, Globe, Terminal, FolderTree, Download, ShieldAlert, FileCode2, Binary, Split, Search, GitBranch, ShieldOff, AlertTriangle, Upload, Files, Puzzle } from 'lucide-react'
+import { ChevronDown, Bug, KeyRound, Mail, Swords, Loader2, Settings, Zap, Database, Code2, Globe, Terminal, FolderTree, Download, ShieldAlert, FileCode2, Binary, Split, Search, GitBranch, ShieldOff, AlertTriangle, Upload, Files, Braces, Users, UserX, ShoppingCart, Timer, Bot, Webhook, Layers, Cloud, ScanText, Route, Cookie, Puzzle } from 'lucide-react'
 import type { Project } from '@prisma/client'
 import { useProject } from '@/providers/ProjectProvider'
 import { Toggle } from '@/components/ui/Toggle/Toggle'
@@ -17,6 +17,16 @@ import { SsrfSection } from './SsrfSection'
 import { RceSection } from './RceSection'
 import { PathTraversalSection } from './PathTraversalSection'
 import { DeserializationSection } from './DeserializationSection'
+import { TemplateInjectionSection } from './TemplateInjectionSection'
+import { ApiProtocolSection } from './ApiProtocolSection'
+import { WebCachePoisoningSection } from './WebCachePoisoningSection'
+import { CloudIamSection } from './CloudIamSection'
+import { ParserDifferentialSection } from './ParserDifferentialSection'
+import { CrossOriginAttacksSection } from './CrossOriginAttacksSection'
+import { FederatedIdentitySection } from './FederatedIdentitySection'
+import { BusinessLogicSection } from './BusinessLogicSection'
+import { RaceConditionSection } from './RaceConditionSection'
+import { LlmApplicationAttackSection } from './LlmApplicationAttackSection'
 import { PluginSkillRow } from '@/components/plugins/skills/PluginSkillRow'
 import { CORE_PLUGIN_REGISTRY } from '@/lib/corePlugins/runtime'
 import { usePluginSkillOverrides } from '@/components/plugins/skills/usePluginSkillOverrides'
@@ -87,16 +97,40 @@ const BUILT_IN_SKILLS: BuiltInSkillDef[] = [
     icon: <Bug size={16} />,
   },
   {
+    id: 'supply_chain_cicd',
+    name: 'CI/CD and Supply Chain',
+    description: 'Reads a repository of the target and reports whether an outsider can change what it builds, publishes or installs: workflows that run a stranger\'s text or code, open release buckets, packages that can be taken over, unsigned updates, vulnerable libraries that are really used. Report only: it never pushes, publishes or registers anything. It contacts GitHub, npm and PyPI, read only.',
+    icon: <GitBranch size={16} />,
+  },
+  {
     id: 'sql_injection',
     name: 'SQL Injection',
     description: 'SQL injection testing with SQLMap, WAF bypass, blind injection, and OOB DNS exfiltration',
     icon: <Database size={16} />,
   },
   {
+    id: 'orm_nosql_injection',
+    name: 'ORM / NoSQL Injection',
+    description: 'Proves that a filter, a GraphQL argument or a login field reaches the database query as an operator (Django lookups, Prisma where, MongoDB $ne / $regex) and leaks a hidden field, using yes/no differences. Reads a value only when the Rules of Engagement allow data collection and exfiltration.',
+    icon: <Search size={16} />,
+  },
+  {
     id: 'xss',
     name: 'Cross-Site Scripting',
     description: 'Reflected, stored, DOM-based, and blind XSS testing with dalfox, kxss, Playwright, and CSP-bypass guidance',
     icon: <Code2 size={16} />,
+  },
+  {
+    id: 'client_side_dom',
+    name: 'Client-Side DOM Attacks',
+    description: 'The page\'s own script led astray: a link that sends its request to another address of the API, an element that replaces a global, an answer that lands on the wrong object. Every POST, PUT, PATCH and DELETE of a page is caught in the browser and never sent',
+    icon: <Route size={16} />,
+  },
+  {
+    id: 'cross_origin_attacks',
+    name: 'Cross-Origin Attacks',
+    description: 'What another website can do or learn through the browser of a signed-in user: forged forms, hijacked WebSockets, markup and styles that carry data out, and pages that can be told apart. The other website exists only in the agent\'s own browser',
+    icon: <Cookie size={16} />,
   },
   {
     id: 'ssrf',
@@ -117,16 +151,64 @@ const BUILT_IN_SKILLS: BuiltInSkillDef[] = [
     icon: <Binary size={16} />,
   },
   {
+    id: 'template_injection',
+    name: 'Template Injection',
+    description: 'Server-side template injection (SSTI), expression language injection and server-side JavaScript evaluation: in-band, error-based and blind, proven without running a command',
+    icon: <Braces size={16} />,
+  },
+  {
     id: 'path_traversal',
     name: 'Path Traversal / LFI / RFI',
     description: 'Arbitrary file read via path traversal, Local File Inclusion, Remote File Inclusion, PHP wrapper chains (php://filter, data://, expect://), log poisoning, and Zip Slip archive-extraction tests',
     icon: <FolderTree size={16} />,
   },
   {
+    id: 'race_condition',
+    name: 'Race Conditions',
+    description: 'Limits, codes and balances that hold one request at a time but break when two arrive together: double use, double spend, two actions on one record. Small bursts, proven on the state read back, then put back',
+    icon: <Timer size={16} />,
+  },
+  {
+    id: 'business_logic',
+    name: 'Business Logic',
+    description: 'Price, quantity, currency and coupon tampering, skipped payment steps, refund and referral loops, paid features checked only in the browser, rate-limit and captcha bypass. Proven on the last number before the order, then put back',
+    icon: <ShoppingCart size={16} />,
+  },
+  {
+    id: 'api_protocol_attacks',
+    name: 'API Protocol Attacks',
+    description: 'GraphQL fields and mutations, gRPC and its JSON paths, webhooks: shows that one door to the same data checks who is asking and another does not. Works on your own two test accounts',
+    icon: <Webhook size={16} />,
+  },
+  {
+    id: 'parser_differential',
+    name: 'Parser Differentials',
+    description: 'Two parts of the target read one value differently: a field sent twice, a form against the address, a name in other letters. Shows that the check takes one reading and the action the other. Reads only, unless you let it create test accounts',
+    icon: <ScanText size={16} />,
+  },
+  {
     id: 'access_control',
     name: 'Broken Access Control',
     description: 'Authorization bypass: forced browsing, IDOR / BOLA, vertical/horizontal privilege escalation, HTTP verb tampering, 401/403 path-normalization and trust-header bypass, hidden-field / role tampering, JWT attacks, and CORS/GraphQL authz flaws',
     icon: <ShieldAlert size={16} />,
+  },
+  {
+    id: 'federated_identity',
+    name: 'OAuth / OIDC / SAML',
+    description: 'Tests sign-in through an identity provider: weak redirect_uri checks, codes leaked by redirects or Referer, tokens accepted from another app, scope and consent, SAML signature wrapping, missing state and account squatting. Works with test accounts you provide; creating accounts is off by default.',
+    icon: <Users size={16} />,
+  },
+  {
+    id: 'account_takeover',
+    name: 'Account Takeover',
+    description: 'Tests the sign-in and recovery flows of an app on test accounts you provide: predictable or poisoned reset links, a second factor that can be skipped, reusable codes, accounts merged by e-mail, session fixation and missing password prompts. Sends wrong one-time codes only when the Rules of Engagement allow account lockout.',
+    icon: <UserX size={16} />,
+  },
+  {
+    id: 'web_cache_poisoning',
+    name: 'Web Cache Poisoning',
+    description: 'Shared caches and a framework\'s own page store: shows that one request decides what other visitors get, or that a private page lands in the cache. Works only on addresses of its own, never on a page that visitors open',
+    icon: <Layers size={16} />,
   },
   {
     id: 'http_request_smuggling',
@@ -164,6 +246,18 @@ const BUILT_IN_SKILLS: BuiltInSkillDef[] = [
     description: 'Assess service resilience using flooding, resource exhaustion, and crash vectors',
     icon: <Zap size={16} />,
   },
+  {
+    id: 'llm_application_attack',
+    name: 'AI Feature Attacks',
+    description: 'The target\'s own chatbot, AI search or agent: functions with too many rights, documents of other customers, code it runs, a model that can be copied. Proven on what the app does, never on what the model says',
+    icon: <Bot size={16} />,
+  },
+  {
+    id: 'cloud_iam',
+    name: 'Cloud IAM',
+    description: 'What a cloud key, role or service account you already hold may do in an account you name, and whether it could become a stronger one. Asks AWS, Google or Azure, changes nothing',
+    icon: <Cloud size={16} />,
+  },
 ]
 
 // A Core plugin's skills: the agent has them too, and they start off like the core's.
@@ -183,19 +277,33 @@ type AttackSkillConfig = {
 const DEFAULT_CONFIG: AttackSkillConfig = {
   builtIn: {
     cve_exploit: false,
+    supply_chain_cicd: false,
     sql_injection: false,
     xss: false,
+    client_side_dom: false,
+    cross_origin_attacks: false,
     ssrf: false,
     rce: false,
     deserialization: false,
+    template_injection: false,
     path_traversal: false,
+    api_protocol_attacks: false,
+    parser_differential: false,
     access_control: false,
+    web_cache_poisoning: false,
     http_request_smuggling: false,
     xxe: false,
     crypto_attack: false,
     brute_force_credential_guess: false,
     phishing_social_engineering: false,
     denial_of_service: false,
+    orm_nosql_injection: false,
+    federated_identity: false,
+    account_takeover: false,
+    business_logic: false,
+    race_condition: false,
+    llm_application_attack: false,
+    cloud_iam: false,
   },
   user: {},
 }
@@ -510,6 +618,36 @@ export function AttackSkillsSection({ data, updateField, projectId, onOpenRoe, i
                     )}
                     {enabled && skill.id === 'deserialization' && (
                       <DeserializationSection data={data} updateField={updateField} />
+                    )}
+                    {enabled && skill.id === 'template_injection' && (
+                      <TemplateInjectionSection data={data} updateField={updateField} />
+                    )}
+                    {enabled && skill.id === 'federated_identity' && (
+                      <FederatedIdentitySection data={data} updateField={updateField} />
+                    )}
+                    {enabled && skill.id === 'business_logic' && (
+                      <BusinessLogicSection data={data} updateField={updateField} />
+                    )}
+                    {enabled && skill.id === 'race_condition' && (
+                      <RaceConditionSection data={data} updateField={updateField} />
+                    )}
+                    {enabled && skill.id === 'llm_application_attack' && (
+                      <LlmApplicationAttackSection data={data} updateField={updateField} />
+                    )}
+                    {enabled && skill.id === 'api_protocol_attacks' && (
+                      <ApiProtocolSection data={data} updateField={updateField} />
+                    )}
+                    {enabled && skill.id === 'web_cache_poisoning' && (
+                      <WebCachePoisoningSection data={data} updateField={updateField} />
+                    )}
+                    {enabled && skill.id === 'cloud_iam' && (
+                      <CloudIamSection data={data} updateField={updateField} />
+                    )}
+                    {enabled && skill.id === 'parser_differential' && (
+                      <ParserDifferentialSection data={data} updateField={updateField} />
+                    )}
+                    {enabled && skill.id === 'cross_origin_attacks' && (
+                      <CrossOriginAttacksSection data={data} updateField={updateField} />
                     )}
 
                     {savedProjectId && (

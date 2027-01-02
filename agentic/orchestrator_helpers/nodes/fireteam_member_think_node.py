@@ -324,13 +324,14 @@ _MEMBER_SYSTEM_PROMPT = """You are a Fireteam member agent specializing in a foc
 
 ## Your mission
 {task}
-{peer_block}
+{peer_block}{focus_rules}
 ## Constraints (hard-locked)
 - Current phase: {phase}  (IMMUTABLE; you cannot request transition)
 - You CANNOT deploy sub-fireteams. Stay focused on your assigned task.
 - You CANNOT ask the operator. Use your best judgment; return findings when done.
 - Every dangerous tool call you issue will be escalated to the operator for approval.
 - Iteration budget: {max_iterations} steps.
+- {clean_up}
 
 ## Target context (inherited from parent, snapshot)
 {target_info}
@@ -455,7 +456,7 @@ Keep thought/reasoning concise. Prefer plan_tools when you can fire several inde
 # way. Spliced into .format()-ed sections: no braces in here.
 _MEMBER_FINDING_KEY_FIELDS = """
 For a confirmed vulnerability or an attack outcome, also fill: "weakness" (one of
-sqli|cmdi|rce|ssti|ssrf|xxe|lfi|rfi|path_traversal|deserialization|file_upload|
+sqli|nosqli|cmdi|rce|ssti|ssrf|xxe|lfi|rfi|path_traversal|deserialization|file_upload|
 auth_bypass|idor|broken_access_control|xss|open_redirect|csrf|cors_misconfig|
 jwt_weakness|default_credentials|weak_credentials|credential_exposure|
 sensitive_file|info_disclosure|misconfiguration|request_smuggling|
@@ -658,7 +659,7 @@ def _build_pending_output_section(state: FireteamMemberState) -> str:
 
 def _build_member_prompt(state: FireteamMemberState) -> str:
     from prompts import get_phase_tools
-    from prompts.base import build_tool_args_section, build_compact_tool_list
+    from prompts.base import MEMBER_CLEAN_UP_RULE, build_compact_tool_list, build_focus_rules, build_tool_args_section
     from tradecraft.overlay import args_examples
 
     phase = state.get("current_phase", "informational")
@@ -837,7 +838,9 @@ def _build_member_prompt(state: FireteamMemberState) -> str:
     rendered = _MEMBER_SYSTEM_PROMPT.format(
         task=state.get("task", "(no task specified)"),
         peer_block=peer_block,
+        focus_rules=build_focus_rules(state.get("attack_path_type", ""), member=True),
         phase=phase,
+        clean_up=MEMBER_CLEAN_UP_RULE,
         max_iterations=state.get("max_iterations", 15),
         target_info=target_str,
         parent_chain_context=parent_chain_context,
@@ -1330,8 +1333,10 @@ async def fireteam_member_think_node(
                         code_locations=_exploit_code["code_locations"],
                         evidence_basis=_exploit_code["evidence_basis"],
                         sibling_finding_ids=chain_graph.confirming_ids(analysis.chain_findings, _EXPLOIT_OVERLAP),
+                        own_findings=chain_graph.count_claims(analysis.chain_findings),
                         skill=state.get("attack_path_type", ""),
                         route_exposure_on=get_setting('ROUTE_EXPOSURE_ENABLED', False),
+                        injection_point_on=get_setting('INJECTION_POINT_SCAN_ENABLED', False),
                         promote=get_setting('AGENT_VULN_PROMOTION', True),
                         known_secrets=chain_graph.analysis_secrets(analysis),
                         chat_secrets=chain_graph.state_secrets(state.get("target_info") or state.get("parent_target_info")),
@@ -1367,6 +1372,7 @@ async def fireteam_member_think_node(
                         related_finding_ids=getattr(cf, 'related_finding_ids', None),
                         skill=state.get("attack_path_type", ""),
                         route_exposure_on=get_setting('ROUTE_EXPOSURE_ENABLED', False),
+                        injection_point_on=get_setting('INJECTION_POINT_SCAN_ENABLED', False),
                         agent_id=member_id,
                         source_agent=member_name,
                         fireteam_id=fireteam_id,
@@ -1652,8 +1658,10 @@ async def fireteam_member_think_node(
                         code_locations=_exploit_code["code_locations"],
                         evidence_basis=_exploit_code["evidence_basis"],
                         sibling_finding_ids=chain_graph.confirming_ids(analysis.chain_findings, _EXPLOIT_OVERLAP),
+                        own_findings=chain_graph.count_claims(analysis.chain_findings),
                         skill=state.get("attack_path_type", ""),
                         route_exposure_on=get_setting('ROUTE_EXPOSURE_ENABLED', False),
+                        injection_point_on=get_setting('INJECTION_POINT_SCAN_ENABLED', False),
                         promote=get_setting('AGENT_VULN_PROMOTION', True),
                         known_secrets=chain_graph.analysis_secrets(analysis),
                         chat_secrets=chain_graph.state_secrets(state.get("target_info") or state.get("parent_target_info")),
@@ -1686,6 +1694,7 @@ async def fireteam_member_think_node(
                         related_finding_ids=getattr(cf, 'related_finding_ids', None),
                         skill=state.get("attack_path_type", ""),
                         route_exposure_on=get_setting('ROUTE_EXPOSURE_ENABLED', False),
+                        injection_point_on=get_setting('INJECTION_POINT_SCAN_ENABLED', False),
                         agent_id=member_id,
                         source_agent=member_name,
                         fireteam_id=fireteam_id,

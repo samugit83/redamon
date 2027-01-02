@@ -176,6 +176,7 @@ export const ROUTE_MANIFEST: readonly RouteManifestEntry[] = [
   { path: '/api/analytics/redzone/dnsDrift', guard: 'project', methods: ['GET'], permission: 'graph:read' },
   { path: '/api/analytics/redzone/dnsEmail', guard: 'project', methods: ['GET'], permission: 'graph:read' },
   { path: '/api/analytics/redzone/graphql', guard: 'project', methods: ['GET'], permission: 'graph:read' },
+  { path: '/api/analytics/redzone/injectionPoints', guard: 'project', methods: ['GET'], permission: 'graph:read' },
   { path: '/api/analytics/redzone/killChain', guard: 'project', methods: ['GET'], permission: 'graph:read' },
   { path: '/api/analytics/redzone/netInitAccess', guard: 'project', methods: ['GET'], permission: 'graph:read' },
   { path: '/api/analytics/redzone/paramMatrix', guard: 'project', methods: ['GET'], permission: 'graph:read' },

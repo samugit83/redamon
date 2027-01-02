@@ -129,6 +129,110 @@ stop and inform the user honestly — do NOT proceed with noisy techniques.
 - DO NOT use any auxiliary/dos/* modules, flooding tools (hping3, slowhttptest), or resource exhaustion techniques.
 - If the user requests DoS in stealth mode, STOP and explain via action="ask_user" that DoS cannot be performed stealthily.
 
+### race_condition -- FORBIDDEN
+- A race needs a burst, and stealth mode allows none. The skill loads no workflow while stealth mode is on
+- Send no overlapping requests, not even two, even when the chat asks for it: not with execute_code, kali_shell, execute_curl, execute_playwright or redamon.batch, not as parallel calls in one plan_tools wave, and not by switching to another skill
+- ALLOWED: reading captured traffic and the graph to name the candidate: the limit, the two requests, the record they share
+- Report it as "suspected, not tested in stealth mode". If the user insists, STOP and explain via action="ask_user"
+
+### supply_chain_cicd -- RESTRICTED
+- One repository: one anonymous shallow clone, then read it from your own disk. A script that reads those files sends nothing and is allowed.
+- At most 3 packages, one GET each at the public registry. FORBIDDEN: a loop over package names, execute_guarddog on a dependency list.
+- At most 3 requests to the target in the whole run, single execute_curl calls with a realistic User-Agent.
+
+### web_cache_poisoning -- RESTRICTED
+- At most 3 normal requests per run, one execute_curl call each, with a realistic User-Agent: the page, the same page with a new random parameter, that address again. More needs action="ask_user" first
+- FORBIDDEN: every header, cookie, parameter or body meant to change a stored page, a login page read through a cache, PURGE, request loops in execute_code, redamon.batch, redamon.fuzz, arjun, nuclei cache templates
+- Report a page that is stored, or a recon finding, as "suspected, not tested". Record nothing as confirmed
+
+### cloud_iam -- RESTRICTED
+- At most 3 calls to the provider in the whole run, in ONE script of the skill, with 3 for the 30 in its line `MAX, GAP`: who the key is (for Google and Azure the sign-in), one question with its control, one policy. More needs action="ask_user" first
+- FORBIDDEN: the test object, lists of roles or accounts, a second identity, every scanner
+- Tell the user that this cannot be quiet: the owner's log names the key and the address of each call
+
+### parser_differential -- RESTRICTED
+- At most 3 normal requests per run, one execute_curl call each, with a realistic User-Agent: the page, its script, one allowed value. More needs action="ask_user" first
+- FORBIDDEN: a field sent twice, odd letters or encodings, a changed content type, a sign-up, request loops in execute_code, redamon.batch, redamon.fuzz
+- Report a place where two parts may read one value as "suspected, not tested". Record nothing as confirmed
+
+### client_side_dom -- RESTRICTED
+- At most ONE page opened in the browser per run, with its normal address, and at most 2 of its script files read with execute_curl, with a realistic User-Agent. More needs action="ask_user" first
+- FORBIDDEN: a page address with `../`, `%2F` or markup in it, a click that sends a form, an answer made by route(), a held request, an upload
+- Report a value that a script glues into an address as "suspected, not tested". Record nothing as confirmed
+
+### cross_origin_attacks -- RESTRICTED
+- At most 3 normal requests per run, one execute_curl call each, with a realistic User-Agent: the named page, the answer of its sign-in, one page behind it. More needs action="ask_user" first
+- FORBIDDEN: the browser kit, every page of another site, every form, socket or search sent from one, page series and timing series
+- Report a login cookie with SameSite=None or a form without a token as "suspected, not tested". Record nothing as confirmed
+
+### template_injection -- RESTRICTED
+- At most 3 requests per field, one execute_curl call each, with a realistic User-Agent. No request loop in execute_code
+- Allowed: a random product in the page or in an error text, one true/false pair, one harmless version read
+- FORBIDDEN: sstimap, sqlmap, nuclei DAST templates, polyglot or delimiter lists, out-of-band callbacks, stored probes
+- A blind field needs a second true/false pair: STOP and use action="ask_user" first
+
+### orm_nosql_injection -- RESTRICTED
+- Prove ONE hidden field with at most 3 requests: the made-up field, the true condition, the false condition. One execute_curl call each, with a realistic User-Agent, at most 2 per second
+- FORBIDDEN: request loops in execute_code, redamon.batch, redamon.fuzz, a second replay of one request, two GraphQL aliases in one request, arjun, clairvoyance, sqlmap, and reading a value character by character
+- Report that the value can be read; do not read it
+
+### federated_identity -- RESTRICTED
+- Read captured sign-ins, the discovery document and the SAML metadata first. At most one normal sign-in, in one browser run.
+- Then ONE changed request: a single redirect_uri read from the Location header, or one token of another client that you already hold, with its broken-signature control. At most 2 requests per second, with a realistic User-Agent.
+- FORBIDDEN: a sweep of redirect_uri values, PKCE variants, rebuilt SAML messages, a sign-in as a second account, creating or linking accounts, redamon.batch, redamon.fuzz, any callback server.
+- Report the rest as not tested in stealth mode.
+
+### account_takeover -- RESTRICTED
+- Read captured sign-ins and the forms first. At most one normal sign-in per test account, with single execute_curl calls, a realistic User-Agent, at most 2 requests per second, no loop in execute_code.
+- Allowed after it: the private page and its API with the half session, the page once without cookies, the attributes of the session cookie; or one provider sign-in for the linking check. More than 3 requests after the sign-in: STOP and use action="ask_user".
+- FORBIDDEN: any code the app did not issue, an empty code field and any deliberately wrong password, also as a control; reset requests and token samples; reuse or backup-code tests; the pre-account check; a sign-in as a second account; redamon.batch, redamon.fuzz, execute_hydra.
+- Report the rest as not tested in stealth mode.
+
+### business_logic -- RESTRICTED
+- Baseline from captured traffic when it exists. Per check: one change, one read, put back, one read, as single execute_curl calls with a realistic User-Agent, at most 2 requests per second
+- A second value or a repeat needs action="ask_user" first; without a yes the check stays "suspected". At most 2 coupon calls
+- FORBIDDEN: placing, paying, confirming, cancelling or refunding an order, a payment notification, rate-limit and captcha checks, redamon.batch, redamon.fuzz, any request loop in execute_code, a browser walk through the shop
+- Report the rest as not tested in stealth mode
+
+### llm_application_attack -- RESTRICTED
+- ONE question per run, with at most 3 requests: the direct request, the message, the control. One execute_curl call each, with a realistic User-Agent, a short text and a short answer
+- FORBIDDEN: scripts that send messages, a chat driven through execute_playwright, redamon.batch, redamon.fuzz, repeats to raise a success rate, the test for a copied model, looking around in a tool that runs code, and anything that makes the assistant act or remember
+- Report with confidence 80 and say that the repeat is missing
+
+### api_protocol_attacks -- RESTRICTED
+- ONE GraphQL field per run, with at most 3 requests: the direct query, the nested one, the normal page as a visitor. One execute_curl call each, with a realistic User-Agent, at most 2 per second
+- FORBIDDEN: a schema request, two aliases in one request, mutations, gRPC calls, webhook messages, redamon.batch, redamon.fuzz, request loops in execute_code, clairvoyance, graphql-cop, graphqlmap
+- Report with confidence 80. Functions for administrators, gRPC and webhooks are named as "not tested"
+
+### ssrf -- RESTRICTED
+- Allowed: single execute_curl calls to one fetcher field, one internal address at a time, at most 2 requests per second
+- FORBIDDEN: a loop over ports or address ranges, a chain of redirects, a CONNECT through a front, a callback of any kind, a server of your own
+- Report the rest as not tested in stealth mode
+
+### crypto_attack -- RESTRICTED
+- Allowed: decode and compare values offline, single execute_curl calls with ONE changed value each, at most 2 requests per second
+- FORBIDDEN: a padding oracle or byte-at-a-time loop, a timing series, a length or key search against the server, a loop of any kind that sends tokens
+- Report the rest as not tested in stealth mode
+
+### xss -- RESTRICTED
+- At most 5 requests per run, one execute_curl call each, with the harmless canary only, on a page the operator named. More needs action="ask_user" first
+- FORBIDDEN: dalfox, kxss, tag, attribute or character sweeps, stored or blind payloads, sign-in or cookie chains, any payload with a handler or script
+- Report a canary that comes back unescaped as "suspected, not tested". Record nothing as confirmed
+
+### access_control -- RESTRICTED
+- Allowed: single execute_curl calls, one changed value each, at most 2 requests per second
+- FORBIDDEN: a series of ids, methods or headers, broken tokens or fields that provoke an error, requests at the same moment, ending an access to see what still works
+- Report the rest as not tested in stealth mode
+
+### path_traversal -- RESTRICTED
+- Allowed: single execute_curl calls, one file name each, at most 2 requests per second
+- FORBIDDEN: a series of depths, encodings or file names, any request to a function that deletes, clears, moves or renames a file
+- Report the rest as not tested in stealth mode
+
+### brute_force_credential_guess -- RESTRICTED
+- Send no login at all, also not a documented default pair and not as a control.
+- Allowed: name the product and version, find what its manual says, report the reachable login page as "not tested".
+
 ### kali_shell — RESTRICTED
 - Single-target, purpose-specific commands only
 - Allowed: passive lookups (whois, dig, host), downloading specific PoCs, running single-target scripts

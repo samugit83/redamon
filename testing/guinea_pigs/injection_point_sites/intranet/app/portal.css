@@ -1,0 +1,15 @@
+body{margin:0;font:14px/1.5 Verdana,Tahoma,sans-serif;background:#e9edf1;color:#222}
+#top{background:#1f3f5f;color:#fff;padding:10px 20px;display:flex;align-items:center;gap:30px}
+#brand{color:#fff;font-weight:bold;font-size:18px;text-decoration:none}
+#menu a{color:#d5e2ee;margin-right:18px;text-decoration:none}#menu a:hover{color:#fff}
+#wrap{display:flex;max-width:1100px;margin:20px auto;gap:20px}
+#side{width:200px;background:#fff;border:1px solid #c8d2dc;padding:10px 15px}
+#side h3{font-size:12px;text-transform:uppercase;color:#5b7186;margin:12px 0 4px}
+#side a{display:block;padding:2px 0;color:#1f3f5f;text-decoration:none}
+#content{flex:1;background:#fff;border:1px solid #c8d2dc;padding:10px 25px 30px}
+h1{font-size:20px;color:#1f3f5f}a{color:#275d92}
+table{border-collapse:collapse;width:100%}th{background:#eef2f6;text-align:left}td,th{border:1px solid #c8d2dc;padding:6px 8px}
+form{margin:12px 0}input[type=text],input[type=password],input[type=email],textarea{font:inherit;padding:4px;border:1px solid #9fb0c0}
+.sig{border-left:3px solid #1f3f5f;padding:8px 14px;background:#f6f8fa}
+.plate{border:2px solid #888;padding:20px;text-align:center;width:300px}
+#foot{text-align:center;color:#667;padding:15px;font-size:12px}

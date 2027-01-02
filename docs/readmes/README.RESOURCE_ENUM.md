@@ -93,7 +93,8 @@ The `resource_enum.py` module provides comprehensive endpoint discovery and clas
 | **Method Detection** | OPTIONS probe detects allowed HTTP methods (GET, POST, PUT, DELETE) |
 | **Dead Endpoint Filtering** | Filters out endpoints that don't respond (404, 500, timeout) |
 | **JavaScript Parsing** | Discovers endpoints in JavaScript files |
-| **Form Extraction** | Parses HTML forms for POST endpoints. Under an RoE rate ceiling each page fetch, and each redirect hop, waits for its slot of the ceiling |
+| **Form Extraction** | Parses HTML forms for POST endpoints. Under an RoE rate ceiling each page fetch, and each redirect hop, waits for its slot of the ceiling. A page the authentication profile covers is read with the login, unless its link looks like login, logout or a link that acts; a redirect to another host never carries it |
+| **Script Calls** | With the Injection Point Scan on, the requests the site's scripts write out (`fetch`, axios, jQuery, `XMLHttpRequest`) become endpoints with method, body format and fields, source `page_script` (`script_calls.py`): inline scripts from the same pages, script files from jsluice's download. Read as text, nothing is evaluated or requested; merged after the tools that request what they find |
 | **Parameter Extraction** | Extracts query and body parameters |
 | **Type Inference** | Infers parameter data types (integer, email, URL, etc.) |
 | **Endpoint Classification** | Categorizes endpoints (auth, api, admin, file_access, etc.) |
@@ -590,6 +591,13 @@ Hakrawler is a DOM-aware web crawler that runs as a Docker container (`jauderho/
 | `HAKRAWLER_INSECURE` | `bool` | `True` | Skip TLS certificate verification |
 | `HAKRAWLER_CUSTOM_HEADERS` | `list` | `[]` | Custom HTTP headers |
 
+**Nothing bounds Hakrawler's request rate.** It has no rate setting and `-t` caps
+its threads only. So under an RoE rate ceiling (`ROE_GLOBAL_MAX_RPS`, in full and
+partial recon) it does not run, like Kiterunner: it logs `[-][Hakrawler] Not run`,
+returns no URLs, and records a coverage gap entry (`resource_enum` / `hakrawler`),
+never a switch-off. The secrets jsluice found last time in pages only Hakrawler
+reached are kept. With no ceiling the command is unchanged.
+
 ### 2. Scope Filtering
 
 Hakrawler scope filtering works at two levels:
@@ -728,8 +736,8 @@ sit under the project scope).
   no ambient credentials are used.
 - **Rate.** Every request takes a slot of the process-wide request clock on the
   engagement ceiling (`ROE_GLOBAL_MAX_RPS`, `recon/helpers/request_pacer.py`),
-  which the security checks, the cache scan, the GraphQL scan, Route Exposure
-  and the takeover AI probe share, as do every Domain-batch group and partial
+  which the security checks, the cache scan, the GraphQL scan, Route Exposure,
+  the Injection Point Scan and the takeover AI probe share, as do every Domain-batch group and partial
   root; redirects and references count. The wait for a slot extends the
   document's `OPENAPI_TIMEOUT` deadline instead of counting against it: a long
   queue for the ceiling is not a slow server.

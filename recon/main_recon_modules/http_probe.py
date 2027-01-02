@@ -2255,14 +2255,6 @@ def run_http_probe(recon_data: dict, output_file: Path = None, settings: dict = 
 
         start_time = datetime.now()
 
-        # Execute probe
-        process = subprocess.Popen(
-            cmd,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True
-        )
-
         if pacing:
             safety_timeout = httpx_budget(len(urls), pacing["threads"], HTTPX_TIMEOUT,
                                           pacing["retries"], delay=pacing["delay_ms"] / 1000)
@@ -2271,15 +2263,22 @@ def run_http_probe(recon_data: dict, output_file: Path = None, settings: dict = 
                                           settings.get('HTTPX_RETRIES', 2))
         timed_out = False
         stdout = ""
-        try:
-            stdout, stderr = process.communicate(timeout=safety_timeout)
-        except subprocess.TimeoutExpired:
-            # httpx streams one JSON line per URL into the bind-mounted output,
-            # so what it probed before the budget ran out is parsed below like
-            # a finished run; the parser skips a line cut off mid-write.
-            timed_out = True
-            stderr = ""
-            _stop_httpx_at_budget(process, httpx_container, safety_timeout, len(urls))
+        with request_pacer.tool_turn():
+            process = subprocess.Popen(
+                cmd,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True
+            )
+            try:
+                stdout, stderr = process.communicate(timeout=safety_timeout)
+            except subprocess.TimeoutExpired:
+                # httpx streams one JSON line per URL into the bind-mounted output,
+                # so what it probed before the budget ran out is parsed below like
+                # a finished run; the parser skips a line cut off mid-write.
+                timed_out = True
+                stderr = ""
+                _stop_httpx_at_budget(process, httpx_container, safety_timeout, len(urls))
 
         end_time = datetime.now()
         duration = (end_time - start_time).total_seconds()

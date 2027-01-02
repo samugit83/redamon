@@ -263,6 +263,8 @@ Pentesters with full authorization on an engagement where stealth is irrelevant.
     serializedScanEnabled: true,
     // Route exposure: unauthenticated internal/admin/debug routes, exposed .git/.env/backups, PII in responses.
     routeExposureEnabled: true,
+    injectionPointScanEnabled: true,
+    injectionPointScanProbeUrlFields: true,
     securityCheckEnabled: true,
     securityCheckDirectIpHttp: true,
     securityCheckDirectIpHttps: true,

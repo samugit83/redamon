@@ -14,7 +14,7 @@ import {
   JsluiceSection, FfufSection, GauSection, ParamSpiderSection, KiterunnerSection, ArjunSection,
   ResourceEnumAiSection, AiSurfaceReconSection, JsReconSection, SerializedScanSection,
   SupplyChainReconSection, NucleiSection, GraphqlScanSection, TakeoverSection, VhostSniSection,
-  WebCachePoisonSection, RouteExposureSection, CveLookupSection, MitreSection,
+  WebCachePoisonSection, RouteExposureSection, InjectionPointScanSection, CveLookupSection, MitreSection,
   SecurityChecksSection, TargetSection, AuthenticationSection,
 } from '../formSections'
 
@@ -106,6 +106,7 @@ export function WorkflowNodeModal({
       case 'VhostSni':          return <VhostSniSection {...baseProps} />
       case 'WebCachePoison':    return <WebCachePoisonSection {...baseProps} />
       case 'RouteExposure':     return <RouteExposureSection {...baseProps} />
+      case 'InjectionPointScan': return <InjectionPointScanSection {...extendedProps} />
       case 'CveLookup':         return <CveLookupSection {...baseProps} />
       case 'Mitre':             return <MitreSection {...baseProps} />
       case 'SecurityChecks':    return <SecurityChecksSection {...baseProps} />

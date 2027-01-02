@@ -879,6 +879,30 @@ class TestTheAgentsOwnFindingsOnTheBoard(unittest.TestCase):
             self.assertIn(f"{triage_mixin._FOUND_BY} AS found_by", flat)
             self.assertIn(f"{PROVEN_CYPHER} AS agent_proven", flat)
 
+    def test_rows_carry_the_agent_s_proof_of_any_finding(self):
+        """Its own stored flag or its CONFIRMS, and only those: a scanner's or a
+        validator's proof waits for a run, so it is no part of this column."""
+        proof = " ".join(triage_mixin._AGENT_PROOF.split())
+        self.assertIn(f"{proof} AS agent_proof", " ".join(TriageMixin._board_row().split()))
+        self.assertIn(PROVEN_CYPHER, proof)
+        self.assertIn("(cf:ChainFinding)-[:CONFIRMS]->(n)", proof)
+        self.assertIn("cf.user_id = n.user_id AND cf.project_id = n.project_id", proof)
+        for other in ("ExploitGvm", "validation_status", "verdict", "confirmed_exploits", "triage_proof"):
+            self.assertNotIn(other, proof)
+        self.assertIn(proof, " ".join(triage_mixin._LIVE_PROOF.split()))
+
+    def test_the_proof_filter_is_applied_before_the_limit_and_by_the_count(self):
+        client = FakeClient(records=[])
+        client.list_triage_findings(UID, PID, proof="agent")
+        self.assertLess(client.last.index("= $f_proof"), client.last.index("LIMIT $limit"))
+        self.assertEqual(client.params[-1]["f_proof"], "agent")
+        client = FakeClient(records=[{"total": 3}])
+        self.assertEqual(client.count_triage_findings(UID, PID, proof="agent"), 3)
+        self.assertIn(f"CASE WHEN {triage_mixin._AGENT_PROOF} THEN 'agent' END = $f_proof", client.last)
+        for value in ("scanners", "Agent"):
+            with self.assertRaises(ValueError):
+                FakeClient().list_triage_findings(UID, PID, proof=value)
+
     def test_before_a_run_an_agent_row_shows_its_own_host(self):
         flat = " ".join(TriageMixin._board_row().split())
         host = ("coalesce(n.triage_host, CASE WHEN n.source = 'agent' THEN n.host END, "
@@ -891,7 +915,8 @@ class TestTheAgentsOwnFindingsOnTheBoard(unittest.TestCase):
         # An agent finding never sets needs_agent_confirmation; the source list
         # is what keeps it out of `agent_lead` whatever the node carries.
         self.assertNotIn("agent", triage_mixin.AGENT_CANDIDATE_SOURCES)
-        self.assertIn("n.source IN ['serialized_scan', 'route_exposure']", triage_mixin._AGENT_LEAD)
+        self.assertIn("n.source IN ['serialized_scan', 'route_exposure', 'injection_point_scan']",
+                      triage_mixin._AGENT_LEAD)
 
     def test_facets_count_found_by_and_the_agent_findings_no_run_has_scored(self):
         rows = [
@@ -1841,6 +1866,9 @@ class TestSameAs(unittest.TestCase):
             ({"source": "agent", "targets": [{**self.TARGET, "self": True, "agent": True}]}, "duplicate_self"),
             ({"source": "agent", "targets": [{**self.TARGET, "agent": True}]}, "duplicate_target_agent"),
             ({"source": "agent", "targets": [{**self.TARGET, "muted": True}]}, "duplicate_target_muted"),
+            ({"source": "injection_point_scan", "targets": [{**self.TARGET, "agent": True}]}, "duplicate_target_agent"),
+            ({"source": "injection_point_scan", "targets": [{**self.TARGET, "source": "injection_point_scan"}]},
+             "duplicate_target_same_scan"),
         )
         for check, reason in cases:
             client = self._client(check=check)
@@ -1848,6 +1876,10 @@ class TestSameAs(unittest.TestCase):
                 result = self.same_as(client)
                 self.assertEqual((result["updated"], result["reason"]), (False, reason))
                 self.assertEqual(len(client.queries), 2, "the lock and the check only")
+
+    def test_a_finding_of_the_injection_point_scan_can_name_another_scanners(self):
+        client = self._client(check={"source": "injection_point_scan", "targets": [{**self.TARGET, "source": "nuclei"}]})
+        self.assertTrue(self.same_as(client)["updated"])
 
     def test_an_id_two_labels_share_is_ambiguous(self):
         check = {"source": "agent", "targets": [self.TARGET, {**self.TARGET, "label": "Secret"}]}
@@ -1952,7 +1984,8 @@ class TestSameAs(unittest.TestCase):
         self.assertEqual(detail["agent_duplicates"], [dup])
         self.assertNotIn("duplicate_of", detail)
         flat = " ".join(client.queries[0].split())
-        self.assertIn("MATCH (a:Vulnerability {user_id: $user_id, project_id: $project_id, source: 'agent'})", flat)
+        self.assertIn("MATCH (a:Vulnerability {user_id: $user_id, project_id: $project_id}) "
+                      "WHERE a.source IN ['agent', 'injection_point_scan']", flat)
         self.assertIn("AND NOT a:Muted", flat)
         self.assertEqual(len(client.queries), 1, "read in the detail's own query")
 

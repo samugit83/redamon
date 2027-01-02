@@ -32,7 +32,7 @@ import { useAllNodesViewStore } from './allNodesView'
 // Every view but the map is its own chunk, loaded when its tab first opens.
 import {
   AiRiskTable, AiSurfaceTable, AllNodesTable, BlastRadiusTable, DnsDriftTable, DnsEmailTable, GraphViews,
-  GraphqlLedgerTable, JsDepSignalsTable, JsReconTable, KaliTerminal, KillChainTable, LiveSessionsView, LogsView,
+  GraphqlLedgerTable, InjectionPointTable, JsDepSignalsTable, JsReconTable, KaliTerminal, KillChainTable, LiveSessionsView, LogsView,
   MutedNodesTable, NetInitAccessTable, NodeDetailsTable, NodeFiltersView, ParamMatrixTable, ReconDeltaTable,
   RoeViewer, RouteExposureTable, ScanScheduleTable, SecretsTable, SharedInfraTable, SupplyChainScaTable,
   TakeoverTable, ThreatIntelTable, TriageTable, WebCachePoisonTable, WebInitAccessTable,
@@ -1969,6 +1969,8 @@ export default function GraphPage() {
               <WebCachePoisonTable projectId={projectId} />
             ) : tableViewMode === 'routeExposure' ? (
               <RouteExposureTable projectId={projectId} />
+            ) : tableViewMode === 'injectionPoints' ? (
+              <InjectionPointTable projectId={projectId} />
             ) : (
               <AllNodesTable
                 data={filterGraphData ?? data}

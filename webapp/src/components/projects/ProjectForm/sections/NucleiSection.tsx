@@ -658,7 +658,7 @@ export function NucleiSection({ data, updateField, onRun }: NucleiSectionProps) 
             <div className={styles.toggleRow}>
               <div>
                 <span className={styles.toggleLabel}>Headless Mode</span>
-                <p className={styles.toggleDescription}>Use headless browser for JavaScript-rendered pages. Requires Chrome installed</p>
+                <p className={styles.toggleDescription}>Use headless browser for JavaScript-rendered pages. Requires Chrome installed. Left out under an RoE rate ceiling</p>
                 <TimeEstimate estimate="+100-200% scan time (browser rendering)" />
               </div>
               <Toggle

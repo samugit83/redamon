@@ -95,6 +95,8 @@ MSG_DEGRADED_HOSTS = "[!][DEGRADED][{label}] {count} unreachable host(s) skipped
 MSG_HOST_DOWN = ("[!][Host] {host} unreachable ({count} connection failures)"
                  " - skipping it, next try in {cooldown}s")
 MSG_HOST_BACK = "[+][Host] {host} responding again - resumed"
+#: For a module whose log holds counts only (``scope(name_hosts=False)``).
+_UNNAMED_HOST = "one host"
 MSG_SWITCH_OFF = ("[*][Breakers] circuit breakers are off ({switch}=off) - failing"
                   " dependencies are called for every item")
 
@@ -1136,7 +1138,7 @@ class HostHealth:
         except Exception:  # noqa: BLE001
             return False
 
-    def record_alive(self, target: Any) -> None:
+    def record_alive(self, target: Any, *, named: bool = True) -> None:
         if not enabled():
             return
         line = None
@@ -1152,7 +1154,7 @@ class HostHealth:
                 if host.down:
                     host.down = False
                     host.cooldown = self.base_cooldown
-                    line = MSG_HOST_BACK.format(host=safe_text(key))
+                    line = MSG_HOST_BACK.format(host=safe_text(key) if named else _UNNAMED_HOST)
         except Exception:  # noqa: BLE001
             return
         if line:
@@ -1162,7 +1164,7 @@ class HostHealth:
         """Count ``exc`` against the host when it is a connection failure. True if counted."""
         return self._record_failure(target, exc)[0]
 
-    def _record_failure(self, target: Any, exc: BaseException) -> tuple[bool, bool]:
+    def _record_failure(self, target: Any, exc: BaseException, *, named: bool = True) -> tuple[bool, bool]:
         """(counted, went_down_now)."""
         if not enabled():
             return False, False
@@ -1170,7 +1172,7 @@ class HostHealth:
         try:
             kind = _failure_kind(exc)
             if kind == _ALIVE:
-                self.record_alive(target)
+                self.record_alive(target, named=named)
                 return False, False
             key = host_key(target)
             if not key or kind is None:
@@ -1190,7 +1192,7 @@ class HostHealth:
                     host.down = True
                     host.went_down = True
                     host.next_try_at = now + host.cooldown
-                    line = MSG_HOST_DOWN.format(host=safe_text(key), count=host.failures,
+                    line = MSG_HOST_DOWN.format(host=safe_text(key) if named else _UNNAMED_HOST, count=host.failures,
                                                 cooldown=int(host.cooldown))
                     went_down = True
                 else:
@@ -1228,8 +1230,9 @@ class ReportScope:
     another module runs in parallel.
     """
 
-    def __init__(self, prefixes: Iterable[str], *, label: str, unit: str = "item(s)"):
+    def __init__(self, prefixes: Iterable[str], *, label: str, unit: str = "item(s)", name_hosts: bool = True):
         self.prefixes = tuple(p for p in prefixes if p)
+        self.name_hosts = name_hosts
         self.label = _safe_label(label)
         self.unit = unit
         self._lock = threading.Lock()
@@ -1263,10 +1266,10 @@ class ReportScope:
         return True
 
     def host_alive(self, target: Any) -> None:
-        host_health.record_alive(target)
+        host_health.record_alive(target, named=self.name_hosts)
 
     def host_failed(self, target: Any, exc: BaseException) -> bool:
-        counted, went_down = host_health._record_failure(target, exc)
+        counted, went_down = host_health._record_failure(target, exc, named=self.name_hosts)
         if went_down:
             key = host_key(target)
             if key:
@@ -1372,13 +1375,14 @@ class ReportScope:
         return public
 
 
-def scope(prefix: Any = (), *, label: str = "recon", unit: str = "item(s)") -> ReportScope:
+def scope(prefix: Any = (), *, label: str = "recon", unit: str = "item(s)", name_hosts: bool = True) -> ReportScope:
     """A report scope over the breakers keyed ``prefix`` or ``prefix:*``.
 
-    Take it at a module's start; call ``.finish()`` at its end.
+    Take it at a module's start; call ``.finish()`` at its end. ``name_hosts=False``
+    keeps the host out of the lines printed when it goes down and comes back.
     """
     prefixes = (prefix,) if isinstance(prefix, str) else tuple(prefix or ())
-    return ReportScope(prefixes, label=label, unit=unit)
+    return ReportScope(prefixes, label=label, unit=unit, name_hosts=name_hosts)
 
 
 # ---------------------------------------------------------------------------

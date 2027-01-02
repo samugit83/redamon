@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 
 from langchain_core.messages import AIMessage, HumanMessage
 
+import workspace_fs
 from state import (
     AgentState,
     ConversationObjective,
@@ -19,6 +20,7 @@ from state import (
 import orchestrator_helpers.chain_graph_writer as chain_graph
 from orchestrator_helpers.config import get_config_values, get_tenant_id
 from orchestrator_helpers.phase import classify_attack_path, determine_phase_for_new_objective
+from orchestrator_helpers.run_notes import is_run_note
 from neo4j_read_pool import run_neo4j_read
 from project_settings import get_setting
 
@@ -454,6 +456,8 @@ async def initialize_node(state: AgentState, config, *, llm, neo4j_creds) -> dic
         return refusal
     if updates.get("_guardrail_blocked") is False:
         state = {**state, "_guardrail_blocked": False}
+    if project_id != "unknown":     # what get_config_values says of a run without a project
+        workspace_fs.prepare_for_run(project_id)
     result = await _initialize(state, config, llm=llm, neo4j_creds=neo4j_creds)
     result = {**result, **_white_box_seed(state, result)}
     return {**result, **updates, **_roe_warning_update(user_id, project_id, session_id)}
@@ -556,11 +560,11 @@ async def _initialize(state: AgentState, config, *, llm, neo4j_creds) -> dict:
             "session_id": session_id,
         }
 
-    # Extract latest user message
+    # Extract latest user message (a note the run wrote itself is not one)
     messages = state.get("messages", [])
     latest_message = ""
     for msg in reversed(messages):
-        if isinstance(msg, HumanMessage):
+        if isinstance(msg, HumanMessage) and not is_run_note(msg):
             latest_message = msg.content
             break
 
@@ -568,10 +572,12 @@ async def _initialize(state: AgentState, config, *, llm, neo4j_creds) -> dict:
     objectives = state.get("conversation_objectives", [])
     current_idx = state.get("current_objective_index", 0)
 
-    # Check if this is a NEW message (not approval/answer)
+    # Check if this is a NEW message (not an answer to an approval, a question or a tool
+    # confirmation). The last one also covers a checkpoint whose notes carry no mark.
     is_new_message = not (
         state.get("user_approval_response") or
-        state.get("user_question_answer")
+        state.get("user_question_answer") or
+        (state.get("tool_confirmation_response") and state.get("tool_confirmation_pending"))
     )
 
     # If new message AND previous objective was completed, add as new objective

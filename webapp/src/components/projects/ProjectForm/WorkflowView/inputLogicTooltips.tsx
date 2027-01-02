@@ -708,6 +708,31 @@ const RouteExposure = (
   </div>
 )
 
+const InjectionPointScan = (
+  <div style={wrapperStyle}>
+    <div style={firstSectionTitleStyle}>How input is generated</div>
+    <p style={paraStyle}>
+      The Injection Point Scan reads the input fields recon already found: the Parameter nodes of each Endpoint
+      and BaseURL, the forms the crawlers saw with their hidden fields, the fields an OpenAPI document declares
+      and the addresses JS Recon pulled from scripts. The value of a hidden field is never stored.
+    </p>
+    <p style={{ ...paraStyle, margin: 0 }}>
+      In partial recon a URL typed in the modal adds the fields and values of its own query string. The graph
+      holds no form value, so the run first opens the page of each form it will test, once and with GET, and
+      starts from the values it shows. A form its page no longer shows gets values by the type of its fields.
+      With no BaseURL, no Endpoint and no typed URL there is nothing to read, and the run stops.
+    </p>
+
+    <div style={sectionTitleStyle}>How output transforms the graph</div>
+    <ul style={listStyle}>
+      <li>Every field gets its probable use on its <strong>Parameter</strong> node (<span style={codeStyle}>injection_hints</span>). A hidden form field has no node yet: one is created with <span style={codeStyle}>form_hidden: true</span>, which keeps it out of the partial runs of other tools.</li>
+      <li>A field whose address the server may open (two different reasons: its name, its value, its declaration or its page) becomes an <strong>info-severity Vulnerability</strong> lead with <span style={codeStyle}>source: &quot;injection_point_scan&quot;</span> and <span style={codeStyle}>needs_agent_confirmation: true</span>, linked from its <strong>Endpoint</strong> via <span style={codeStyle}>HAS_VULNERABILITY</span> and to its field via <span style={codeStyle}>AFFECTS_PARAMETER</span>. Reports and Insights hide it until the agent confirms it.</li>
+      <li>With a test switch on, each field it covers also gets what its test ended with (<span style={codeStyle}>injection_result</span>: reacted, quiet, blocked or skipped, and <span style={codeStyle}>injection_reason</span>). A field where a harmless and a breaking value give different pages, again and again, becomes a lead of the same kind for SQL, XPath, LDAP, template or NoSQL injection.</li>
+      <li>The <strong>Endpoint</strong> learns how its body is sent (<span style={codeStyle}>body_format</span>), and with Test form and JSON fields on, how many POST requests it received (<span style={codeStyle}>injection_posts_sent</span>).</li>
+    </ul>
+  </div>
+)
+
 const JsRecon = (
   <div style={wrapperStyle}>
     <div style={firstSectionTitleStyle}>How input is generated</div>
@@ -1170,6 +1195,7 @@ export const INPUT_LOGIC_TOOLTIPS: Record<string, ReactNode> = {
   VhostSni,
   WebCachePoison,
   RouteExposure,
+  InjectionPointScan,
   SecurityChecks,
   OriginDiscovery,
   CveLookup,

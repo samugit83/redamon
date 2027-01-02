@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ title }} - Pellworth Cleaning</title><link rel="stylesheet" href="/static/pellworth.css"></head>
+<body>
+<header><a class="logo" href="/">Pellworth</a>
+<nav><a href="/services">Services</a><a href="/prices">Prices</a><a href="/quote">Estimate</a><a href="/coverage">Coverage</a><a href="/tips">Tips</a><a href="/team">Team</a><a href="/supplies">Supplies</a><a href="/feedback">Feedback</a></nav>
+<form action="/search" class="search"><input name="q" value="{{ q or 'floor' }}" aria-label="Search"><button>Search</button></form></header>
+<main><h1>{{ title }}</h1>{% block body %}{% endblock %}</main>
+<footer><div><b>Customers</b><a href="/calendar">Calendar</a><a href="/live">Right now</a><a href="/stats">Figures</a><a href="/audits">Monthly notes</a><a href="/lost">Lost property</a><a href="/mailings">Letters to tenants</a></div>
+<div><b>Team</b><a href="/rota">Rota</a><a href="/checklists">Checklists</a><a href="/dilution">Dilution</a><a href="/board">Notice board</a><a href="/keys">Keys</a><a href="/signs">Signs</a><a href="/glossary">Glossary</a></div>
+<div><b>Pellworth</b><a href="/about">About us</a><a href="/how-we-work">How we work</a><a href="/jobs">Jobs</a><a href="/environment">Water and waste</a><a href="/holidays">Holiday service</a><a href="/terms">Terms</a><a href="/jump?to=prices">Price list</a></div></footer>
+</body></html>

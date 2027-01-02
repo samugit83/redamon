@@ -30,13 +30,134 @@ afterEach(() => {
 })
 
 describe('built-in skills', () => {
-  test('lists the 14 built-in skills', async () => {
+  test('lists the 28 built-in skills', async () => {
     draw()
     // Each built-in skill renders its name; count the "Active" badges on the skill cards.
     expect(await screen.findByText('SQL Injection')).toBeInTheDocument()
     expect(screen.getByText('Server-Side Request Forgery')).toBeInTheDocument()
     expect(screen.getByText('Cross-Site Scripting')).toBeInTheDocument()
     expect(screen.getByText('Availability Testing')).toBeInTheDocument()
+    expect(screen.getByText('Template Injection')).toBeInTheDocument()
+    // All off, so no sub-settings add a switch: one per skill.
+    expect(screen.getAllByRole('switch')).toHaveLength(28)
+  })
+
+  test('Template Injection: turned on by its own id, and its settings show only while it is on', async () => {
+    const { updateField } = draw()
+    fireEvent.click(await screen.findByRole('switch', { name: 'Template Injection' }))
+    expect(updateField).toHaveBeenCalledWith('attackSkillConfig', { builtIn: { template_injection: true }, user: {} })
+    expect(screen.queryByRole('switch', { name: 'Sandbox escape to command execution' })).toBeNull()
+    cleanup()
+
+    draw({ attackSkillConfig: { builtIn: { template_injection: true }, user: {} } })
+    expect(await screen.findByRole('switch', { name: 'Sandbox escape to command execution' })).toBeInTheDocument()
+  })
+
+  test.each([
+    ['OAuth / OIDC / SAML', 'federated_identity', 'Create or link test accounts'],
+    ['Business Logic', 'business_logic', 'Complete value-changing actions'],
+    ['Race Conditions', 'race_condition', 'Race orders, payments and balances'],
+  ])('%s: turned on by its own id, and its setting shows only while it is on', async (name, id, setting) => {
+    const { updateField } = draw()
+    fireEvent.click(await screen.findByRole('switch', { name }))
+    expect(updateField).toHaveBeenCalledWith('attackSkillConfig', { builtIn: { [id]: true }, user: {} })
+    expect(screen.queryByRole('switch', { name: setting })).toBeNull()
+    cleanup()
+
+    draw({ attackSkillConfig: { builtIn: { [id]: true }, user: {} } })
+    expect(await screen.findByRole('switch', { name: setting })).toBeInTheDocument()
+  })
+
+  test.each([
+    ['ORM / NoSQL Injection', 'orm_nosql_injection'],
+    ['Account Takeover', 'account_takeover'],
+  ])('%s: turned on by its own id, and it brings no setting of its own', async (name, id) => {
+    const { updateField } = draw()
+    fireEvent.click(await screen.findByRole('switch', { name }))
+    expect(updateField).toHaveBeenCalledWith('attackSkillConfig', { builtIn: { [id]: true }, user: {} })
+    cleanup()
+
+    draw({ attackSkillConfig: { builtIn: { [id]: true }, user: {} } })
+    expect(await screen.findByRole('switch', { name })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getAllByRole('switch')).toHaveLength(28)
+  })
+
+  test('CI/CD and Supply Chain: turned on by its own id, and it brings no setting of its own', async () => {
+    const { updateField } = draw()
+    fireEvent.click(await screen.findByRole('switch', { name: 'CI/CD and Supply Chain' }))
+    expect(updateField).toHaveBeenCalledWith('attackSkillConfig', { builtIn: { supply_chain_cicd: true }, user: {} })
+    const off = screen.getAllByRole('switch').length
+    cleanup()
+
+    draw({ attackSkillConfig: { builtIn: { supply_chain_cicd: true }, user: {} } })
+    expect(await screen.findByRole('switch', { name: 'CI/CD and Supply Chain' })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getAllByRole('switch')).toHaveLength(off)
+  })
+
+  test('AI Feature Attacks: turned on by its own id, and its setting shows only while it is on', async () => {
+    const { updateField } = draw()
+    fireEvent.click(await screen.findByRole('switch', { name: 'AI Feature Attacks' }))
+    expect(updateField).toHaveBeenCalledWith('attackSkillConfig', { builtIn: { llm_application_attack: true }, user: {} })
+    expect(screen.queryByRole('switch', { name: 'Let the assistant act and learn' })).toBeNull()
+    cleanup()
+
+    draw({ attackSkillConfig: { builtIn: { llm_application_attack: true }, user: {} } })
+    expect(await screen.findByRole('switch', { name: 'Let the assistant act and learn' })).toBeInTheDocument()
+  })
+
+  test('API Protocol Attacks: turned on by its own id, and its setting shows only while it is on', async () => {
+    const { updateField } = draw()
+    fireEvent.click(await screen.findByRole('switch', { name: 'API Protocol Attacks' }))
+    expect(updateField).toHaveBeenCalledWith('attackSkillConfig', { builtIn: { api_protocol_attacks: true }, user: {} })
+    expect(screen.queryByRole('switch', { name: 'Make real changes on test objects' })).toBeNull()
+    cleanup()
+
+    draw({ attackSkillConfig: { builtIn: { api_protocol_attacks: true }, user: {} } })
+    expect(await screen.findByRole('switch', { name: 'Make real changes on test objects' })).toBeInTheDocument()
+  })
+
+  test('Web Cache Poisoning: turned on by its own id, and its setting shows only while it is on', async () => {
+    const { updateField } = draw()
+    fireEvent.click(await screen.findByRole('switch', { name: 'Web Cache Poisoning' }))
+    expect(updateField).toHaveBeenCalledWith('attackSkillConfig', { builtIn: { web_cache_poisoning: true }, user: {} })
+    expect(screen.queryByRole('switch', { name: 'Send test values to caches' })).toBeNull()
+    cleanup()
+
+    draw({ attackSkillConfig: { builtIn: { web_cache_poisoning: true }, user: {} } })
+    expect(await screen.findByRole('switch', { name: 'Send test values to caches' })).toBeInTheDocument()
+  })
+
+  test('Cloud IAM: turned on by its own id, and its setting shows only while it is on', async () => {
+    const { updateField } = draw()
+    fireEvent.click(await screen.findByRole('switch', { name: 'Cloud IAM' }))
+    expect(updateField).toHaveBeenCalledWith('attackSkillConfig', { builtIn: { cloud_iam: true }, user: {} })
+    expect(screen.queryByRole('switch', { name: 'Create one test object in the cloud account' })).toBeNull()
+    cleanup()
+
+    draw({ attackSkillConfig: { builtIn: { cloud_iam: true }, user: {} } })
+    expect(await screen.findByRole('switch', { name: 'Create one test object in the cloud account' })).toBeInTheDocument()
+  })
+
+  test('Parser Differentials: turned on by its own id, and its setting shows only while it is on', async () => {
+    const { updateField } = draw()
+    fireEvent.click(await screen.findByRole('switch', { name: 'Parser Differentials' }))
+    expect(updateField).toHaveBeenCalledWith('attackSkillConfig', { builtIn: { parser_differential: true }, user: {} })
+    expect(screen.queryByRole('switch', { name: 'Create test accounts' })).toBeNull()
+    cleanup()
+
+    draw({ attackSkillConfig: { builtIn: { parser_differential: true }, user: {} } })
+    expect(await screen.findByRole('switch', { name: 'Create test accounts' })).toBeInTheDocument()
+  })
+
+  test('Cross-Origin Attacks: turned on by its own id, and its setting shows only while it is on', async () => {
+    const { updateField } = draw()
+    fireEvent.click(await screen.findByRole('switch', { name: 'Cross-Origin Attacks' }))
+    expect(updateField).toHaveBeenCalledWith('attackSkillConfig', { builtIn: { cross_origin_attacks: true }, user: {} })
+    expect(screen.queryByRole('switch', { name: 'Changes sent from another site' })).toBeNull()
+    cleanup()
+
+    draw({ attackSkillConfig: { builtIn: { cross_origin_attacks: true }, user: {} } })
+    expect(await screen.findByRole('switch', { name: 'Changes sent from another site' })).toBeInTheDocument()
   })
 
   test('toggling a built-in skill writes attackSkillConfig', async () => {

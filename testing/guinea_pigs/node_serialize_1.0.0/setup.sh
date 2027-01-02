@@ -32,5 +32,5 @@ sudo docker-compose up -d --build
 
 echo ""
 echo "=== DONE ==="
-echo "Server: http://$(curl -s ifconfig.me 2>/dev/null || echo '<IP>'):8080"
-echo "Health: http://<IP>:8080/health"
+echo "Server: http://127.0.0.1:8080 (loopback only; from another machine: ssh -L 8080:127.0.0.1:8080)"
+echo "Health: http://127.0.0.1:8080/health"

@@ -1,0 +1,4 @@
+{% extends "layout.html" %}{% set title = "Catalogue" %}
+{% block body %}<h1>Catalogue</h1><p>Four short aisles. We only stock what we would carry.</p>
+<ul class="aisles">{% for slug, name in categories.items() %}<li><a href="/catalog/{{ slug }}">{{ name }}</a></li>{% endfor %}</ul>
+{% endblock %}

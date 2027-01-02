@@ -1,0 +1,7 @@
+**/target
+**/node_modules
+**/__pycache__
+*.yaml
+*.yml
+*.sh
+self_check.py

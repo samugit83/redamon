@@ -13,15 +13,54 @@ import json
 import os
 import random
 import shutil
+import string
 import subprocess
 import time
 
+from recon.helpers import request_pacer
 from recon.helpers.subprocess_helpers import run_with_heartbeat
 from recon.helpers.resource_enum.classification import classify_endpoint
 import tempfile
 from typing import Callable, Dict, Iterable, List, Mapping, Optional, Tuple
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from urllib.parse import urlparse
+
+
+#: What ffuf's own -ac asks for: two names of each kind, that no site has.
+_CALIBRATION_KINDS = ("admin", ".htaccess", "")
+
+
+def _calibration_filters(cmd: List[str], output_dir: str, idx: int, timeout: int) -> Dict[str, str]:
+    """What -ac would filter, asked for one request at a time.
+
+    ffuf sends its calibration requests all at once, whatever -p says, so under a
+    RoE ceiling the same command asks for the same names as a small wordlist.
+    Answers alike in size (else words, else lines) are the site's "not found" page.
+    """
+    names = {kind: [kind + "".join(random.choices(string.ascii_letters, k=n)) for n in (16, 8)]
+             for kind in _CALIBRATION_KINDS}
+    wordlist = os.path.join(output_dir, f"calibration_{idx}.txt")
+    answers = os.path.join(output_dir, f"calibration_{idx}.json")
+    with open(wordlist, "w") as f:
+        f.write("\n".join(name for pair in names.values() for name in pair) + "\n")
+    cmd = list(cmd)
+    cmd[cmd.index("-w") + 1] = wordlist
+    try:
+        run_with_heartbeat(cmd + ["-of", "json", "-o", answers, "-s"], label="FFuf calibration",
+                           interval=30, timeout=len(names) * 2 * (timeout + 2) + 30, files=[answers])
+        with open(answers) as f:
+            matched = {r["input"]["FUZZ"]: r for r in json.load(f).get("results", [])}
+    except (OSError, ValueError, KeyError, subprocess.TimeoutExpired) as e:
+        print(f"[!][FFuf] Calibration failed, results are not filtered by it: {type(e).__name__}")
+        return {}
+    found = {"-fs": set(), "-fw": set(), "-fl": set()}
+    for pair in names.values():
+        same = [matched[name] for name in pair if name in matched]
+        for flag, field in (("-fs", "length"), ("-fw", "words"), ("-fl", "lines")):
+            if same and len({r.get(field) for r in same}) == 1:
+                found[flag].add(str(same[0].get(field)))
+                break
+    return {flag: ",".join(sorted(values)) for flag, values in found.items() if values}
 
 
 def _fuzz_single_target(
@@ -56,7 +95,10 @@ def _fuzz_single_target(
     cmd.extend(["-timeout", str(timeout)])
     cmd.extend(["-maxtime", str(max_time)])
 
-    if rate > 0:
+    if request_pacer.ceiling():
+        cmd[cmd.index("-t") + 1] = "1"
+        cmd.extend(["-p", f"{request_pacer.tool_delay_s():.3f}"])
+    elif rate > 0:
         cmd.extend(["-rate", str(rate)])
 
     if match_codes:
@@ -67,15 +109,6 @@ def _fuzz_single_target(
 
     if filter_size:
         cmd.extend(["-fs", filter_size])
-
-    if extensions:
-        cmd.extend(["-e", ",".join(extensions)])
-
-    if recursion:
-        cmd.extend(["-recursion", "-recursion-depth", str(recursion_depth)])
-
-    if auto_calibrate:
-        cmd.append("-ac")
 
     if follow_redirects:
         cmd.append("-r")
@@ -89,6 +122,21 @@ def _fuzz_single_target(
     _cap_url, _cap_token = get_capture_routing("ffuf")
     if _cap_url and _cap_token:
         cmd.extend(["-x", _cap_url, "-H", f"X-Redamon-Ctx: {_cap_token}"])
+
+    if auto_calibrate and request_pacer.ceiling():
+        for flag, values in _calibration_filters(cmd, output_dir, idx, timeout).items():
+            if flag in cmd:
+                cmd[cmd.index(flag) + 1] += f",{values}"
+            else:
+                cmd.extend([flag, values])
+    elif auto_calibrate:
+        cmd.append("-ac")
+
+    if extensions:
+        cmd.extend(["-e", ",".join(extensions)])
+
+    if recursion:
+        cmd.extend(["-recursion", "-recursion-depth", str(recursion_depth)])
 
     cmd.extend(["-of", "json", "-o", output_file])
     cmd.extend(["-s"])  # Silent mode (no banner/progress)
@@ -240,6 +288,10 @@ def run_ffuf_discovery(
     if recursion:
         print(f"[*][FFuf] Recursion: depth {recursion_depth}")
     print(f"[*][FFuf] Target URLs: {len(target_urls)}")
+    if request_pacer.ceiling():
+        parallelism = 1
+        print(f"[*][FFuf] Paced to the {request_pacer.ceiling():g} rps RoE ceiling: one target and one "
+              f"thread at a time, {request_pacer.tool_delay_s():.3f}s between requests")
     print(f"[*][FFuf] Parallelism: {parallelism} concurrent targets")
 
     all_results = []

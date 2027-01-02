@@ -336,18 +336,19 @@ def resolve_provider(providers: list, selected_id: str, owner_id: str) -> JevPro
 
 
 async def test_provider(provider: JevProvider) -> dict:
-    """A free check of the key and the pinned model. Spends no credit.
+    """A free check of the key. Spends no credit.
 
     Authentication plus catalog metadata does not prove the account can pay for
     a decision call, so the result never claims that.
     """
     if provider.provider_type == "jev":
-        models = await list_models(provider.api_key)
-        if JEV_MODEL not in models:
+        # TypeSafe lists only its aliases (jev-latest, jev-preview) and still serves the
+        # pinned version, so the list proves the key and says nothing about the version.
+        if not await list_models(provider.api_key):
             raise JevError("jev_bad_response")
         return {"success": True, "model": JEV_MODEL,
                 "proof": "key_and_model_listing", "billed": False,
-                "response_text": "TypeSafe accepted the key and lists Jev 1.13.0; inference not tested (free)."}
+                "response_text": "TypeSafe accepted the key; Jev 1.13.0 and credit not tested (free)."}
     key_data = await _request("GET", "/v1/key", provider)
     if not isinstance(key_data, dict) or not isinstance(key_data.get("data"), dict):
         raise JevError("jev_bad_response")

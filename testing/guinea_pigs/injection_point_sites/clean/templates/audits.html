@@ -1,0 +1,4 @@
+{% extends "layout.html" %}
+{% block body %}
+<ul>{% for no, (place, day, text) in audits.items() %}<li><a href="/audits/view?no={{ no }}">{{ day }}, {{ place }}</a></li>{% endfor %}</ul>
+{% endblock %}

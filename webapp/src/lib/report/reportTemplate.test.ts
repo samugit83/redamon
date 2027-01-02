@@ -617,7 +617,7 @@ describe('Findings the Priority Board judged: three scope lines', () => {
   test("a person's Same as gets its own line; a report stored before it existed has none", () => {
     const html = withJudged({ personFalsePositive: 0, personDuplicate: 2, resolved: 0, aiFlagged: 0 })
     expect(html).toContain('<tr><td>Marked by a person as the same as another finding</td><td>2 finding(s) of the ' +
-      'RedAmon agent excluded from this report; the finding each names is counted</td></tr>')
+      'RedAmon agent or the Injection Point Scan excluded from this report; the finding each names is counted</td></tr>')
     expect(withJudged({ personFalsePositive: 1, resolved: 0, aiFlagged: 0 }))
       .not.toContain('Marked by a person as the same as another finding')
   })

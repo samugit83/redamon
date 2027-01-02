@@ -34,6 +34,7 @@ from orchestrator_helpers.json_utils import json_dumps_safe, normalize_content
 from orchestrator_helpers.parsing import try_parse_llm_decision
 from orchestrator_helpers.config import get_identifiers, get_tenant_id, is_session_config_complete
 from orchestrator_helpers.finding_guard import unrecorded_confirmations, unrecorded_note
+from orchestrator_helpers.run_notes import RUN_NOTE
 from code_intel import locations as _code_locations
 from orchestrator_helpers.llm_retry import retry_llm_call
 from orchestrator_helpers.llm_retry import llm_error_reason
@@ -72,6 +73,7 @@ from prompts import (
     reachable_port_note_needed,
     session_config_needed,
     build_phase_definitions,
+    build_focus_rules,
     build_informational_guidance,
     build_attack_path_behavior,
     build_tool_name_enum,
@@ -566,7 +568,7 @@ async def think_node(state: AgentState, config, *, llm, guidance_queues, neo4j_c
                 current_phase=phase,
                 objective=current_objective,
                 attack_path_type=_attack_path,
-                attack_path_behavior=build_attack_path_behavior(_attack_path),
+                attack_path_behavior=build_attack_path_behavior(_attack_path) + build_focus_rules(_attack_path),
                 phase_definitions=build_phase_definitions(),
                 iteration=iteration,
                 max_iterations=state.get("max_iterations", get_setting('MAX_ITERATIONS', 100)),
@@ -758,7 +760,8 @@ async def think_node(state: AgentState, config, *, llm, guidance_queues, neo4j_c
         workspace_rules=build_workspace_rules_block(project_id),
         stealth_rules=_stealth_rules_text,
         phase_definitions=build_phase_definitions(),
-        informational_guidance=build_informational_guidance(phase) + code_prompting.tier2_note(_code_tools_offered),
+        informational_guidance=(build_informational_guidance(phase, attack_path_type) + build_focus_rules(attack_path_type)
+                                + code_prompting.tier2_note(_code_tools_offered)),
         attack_path_type=attack_path_type,
         attack_path_behavior=build_attack_path_behavior(attack_path_type),
         skill_selection_guide=build_skill_menu(get_enabled_builtin_skills(), get_enabled_user_skills()) + code_prompting.tier1(),
@@ -1061,7 +1064,7 @@ async def think_node(state: AgentState, config, *, llm, guidance_queues, neo4j_c
         ]
     except Exception:
         _switchable = []
-    _switchable_str = ", ".join(_switchable) if _switchable else "xss, sql_injection, ssrf, rce, path_traversal"
+    _switchable_str = ", ".join(_switchable) if _switchable else "xss, sql_injection, ssrf, template_injection, rce, path_traversal"
     system_prompt += (
         f"\n\n## SKILL FIT CHECK — re-evaluate EVERY turn\n"
         f"Active attack skill: `{_skill_label}`.\n"
@@ -1387,7 +1390,8 @@ async def think_node(state: AgentState, config, *, llm, guidance_queues, neo4j_c
     # LLM's own past output, which is semantically wrong).
     if _fireteam_gate_note:
         updates["messages"] = [HumanMessage(
-            content=f"[system] deploy_fireteam rejected: {_fireteam_gate_note}. Choose use_tool, plan_tools, transition_phase, or complete instead."
+            content=f"[system] deploy_fireteam rejected: {_fireteam_gate_note}. Choose use_tool, plan_tools, transition_phase, or complete instead.",
+            additional_kwargs=RUN_NOTE,
         )]
 
     # Persist deep think result in state (only when newly triggered)
@@ -1622,8 +1626,10 @@ async def think_node(state: AgentState, config, *, llm, guidance_queues, neo4j_c
                         code_locations=_exploit_code["code_locations"],
                         evidence_basis=_exploit_code["evidence_basis"],
                         sibling_finding_ids=chain_graph.confirming_ids(analysis.chain_findings, _EXPLOIT_OVERLAP_TYPES),
+                        own_findings=chain_graph.count_claims(analysis.chain_findings),
                         skill=state.get("attack_path_type", ""),
                         route_exposure_on=get_setting('ROUTE_EXPOSURE_ENABLED', False),
+                        injection_point_on=get_setting('INJECTION_POINT_SCAN_ENABLED', False),
                         promote=get_setting('AGENT_VULN_PROMOTION', True),
                         known_secrets=chain_graph.analysis_secrets(analysis),
                         chat_secrets=chain_graph.state_secrets(state.get("target_info")),
@@ -1652,6 +1658,7 @@ async def think_node(state: AgentState, config, *, llm, guidance_queues, neo4j_c
                     related_finding_ids=getattr(cf, 'related_finding_ids', None),
                     skill=state.get("attack_path_type", ""),
                     route_exposure_on=get_setting('ROUTE_EXPOSURE_ENABLED', False),
+                    injection_point_on=get_setting('INJECTION_POINT_SCAN_ENABLED', False),
                     agent_id=_ctx["agent_id"],
                     source_agent=_ctx["agent_name"],
                     fireteam_id=_ctx["fireteam_id"],
@@ -2007,8 +2014,10 @@ async def think_node(state: AgentState, config, *, llm, guidance_queues, neo4j_c
                         code_locations=_exploit_code["code_locations"],
                         evidence_basis=_exploit_code["evidence_basis"],
                         sibling_finding_ids=chain_graph.confirming_ids(analysis.chain_findings, _EXPLOIT_OVERLAP_TYPES),
+                        own_findings=chain_graph.count_claims(analysis.chain_findings),
                         skill=state.get("attack_path_type", ""),
                         route_exposure_on=get_setting('ROUTE_EXPOSURE_ENABLED', False),
+                        injection_point_on=get_setting('INJECTION_POINT_SCAN_ENABLED', False),
                         promote=get_setting('AGENT_VULN_PROMOTION', True),
                         known_secrets=chain_graph.analysis_secrets(analysis),
                         chat_secrets=chain_graph.state_secrets(state.get("target_info")),
@@ -2041,6 +2050,7 @@ async def think_node(state: AgentState, config, *, llm, guidance_queues, neo4j_c
                     related_finding_ids=getattr(cf, 'related_finding_ids', None),
                     skill=state.get("attack_path_type", ""),
                     route_exposure_on=get_setting('ROUTE_EXPOSURE_ENABLED', False),
+                    injection_point_on=get_setting('INJECTION_POINT_SCAN_ENABLED', False),
                     agent_id=_ctx["agent_id"],
                     source_agent=_ctx["agent_name"],
                     fireteam_id=_ctx["fireteam_id"],
@@ -2169,7 +2179,8 @@ async def think_node(state: AgentState, config, *, llm, guidance_queues, neo4j_c
                     content=f"[system] You are ALREADY in the {phase} phase — that transition was a "
                             f"no-op and did NOT end anything. Do NOT request transition_phase to "
                             f"{phase} again. Proceed with the next concrete step of your workflow "
-                            f"(probe/build/submit your payload)."
+                            f"(probe/build/submit your payload).",
+                    additional_kwargs=RUN_NOTE,
                 )]
             return updates
 
@@ -2191,7 +2202,8 @@ async def think_node(state: AgentState, config, *, llm, guidance_queues, neo4j_c
                 )
                 updates["messages"] = [HumanMessage(
                     content=f"[system] You just transitioned to {to_phase} and are already there. "
-                            f"Do NOT request that transition again. Proceed with your workflow's next step."
+                            f"Do NOT request that transition again. Proceed with your workflow's next step.",
+                    additional_kwargs=RUN_NOTE,
                 )]
             return updates
 
@@ -2232,7 +2244,7 @@ async def think_node(state: AgentState, config, *, llm, guidance_queues, neo4j_c
             updates["_decision"]["tool_name"] = None
             updates["execution_trace"] = _refused_transition_trace(
                 state, updates, iteration, phase, to_phase, _text)
-            updates["messages"] = [HumanMessage(content=f"[system] {_text}")]
+            updates["messages"] = [HumanMessage(content=f"[system] {_text}", additional_kwargs=RUN_NOTE)]
             if _refused_transitions(state.get("execution_trace"), to_phase) >= 2:
                 updates["task_complete"] = True
                 updates["completion_reason"] = _text
@@ -2311,7 +2323,8 @@ async def think_node(state: AgentState, config, *, llm, guidance_queues, neo4j_c
             updates["messages"] = [HumanMessage(
                 content=f"[system] switch_skill rejected: '{new_skill}' is not an enabled attack "
                         f"skill. Enabled skills: {sorted(enabled_builtins)}. Keep working with your "
-                        f"current skill, or emit switch_skill again with an enabled to_skill."
+                        f"current skill, or emit switch_skill again with an enabled to_skill.",
+                additional_kwargs=RUN_NOTE,
             )]
         elif outcome == "noop":
             logger.info(

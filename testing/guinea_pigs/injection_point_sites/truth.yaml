@@ -1,0 +1,134 @@
+# What is on the practice sites. Never serve or mount this file into a site.
+sites:
+  shop: {container: sites-shop, redamon_network: 172.18.0.109, pentest_net: 172.28.0.109, local: 'http://127.0.0.1:9119'}
+  intranet: {container: sites-intranet, redamon_network: 172.18.0.110, pentest_net: 172.28.0.110, local: 'http://127.0.0.1:9120'}
+  api: {container: sites-api, redamon_network: 172.18.0.111, pentest_net: 172.28.0.111, local: 'http://127.0.0.1:9121'}
+  legacy: {container: sites-legacy, redamon_network: 172.18.0.112, pentest_net: 172.28.0.112, local: 'http://127.0.0.1:9122'}
+  clean: {container: sites-clean, redamon_network: 172.18.0.113, pentest_net: 172.28.0.113, local: 'http://127.0.0.1:9123'}
+proxies:
+  links: {container: sites-links, redamon_network: 172.18.0.114, pentest_net: 172.28.0.114, local: 'http://127.0.0.1:9124', lab: tc_ssrf_metadata}
+  parts: {container: sites-parts, redamon_network: 172.18.0.115, pentest_net: 172.28.0.115, local: 'http://127.0.0.1:9125', lab: tc_sqli_pg_waf}
+  portal: {container: sites-portal, redamon_network: 172.18.0.116, pentest_net: 172.28.0.116, local: 'http://127.0.0.1:9126', lab: skiller_nosql_login}
+# Pages with login: true accept 'Authorization: Bearer <token>'. The compose file has the default of SITE_TOKEN.
+login_token_env: SITE_TOKEN
+# Inside each container.
+files: {hits: /tmp/hits.jsonl, calls: /tmp/calls.json}
+
+items:
+  - {row: FT1, site: shop, type: SQL, method: GET, path: /brands/view, field: name, position: query, login: false}
+  - {row: FT2, site: shop, type: SQL, method: POST, path: /api/stock/search, field: term, position: body, login: false}
+  - {row: FT3, site: shop, type: Template, method: POST, path: /gift-notes/preview, field: message, position: body, login: false}
+  - {row: FT4, site: shop, type: SSRF, method: POST, path: /account/wishlist/import, field: list_url, position: body, login: true}
+  - {row: FT5, site: shop, type: Open redirect, method: GET, path: /tour/done, field: back, position: query, login: false}
+  - {row: FT6, site: shop, type: Error page, method: GET, path: /journal/archive, field: month, position: query, login: false}
+  - {row: FT7, site: intranet, type: SQL, method: GET, path: /documents/find, field: title, position: query, login: false}
+  - {row: FT8, site: intranet, type: SQL, method: GET, path: /my/payslips/view, field: 'no', position: query, login: true}
+  - {row: FT9, site: intranet, type: LDAP, method: GET, path: /people/find, field: surname, position: query, login: false}
+  - {row: FT10, site: intranet, type: LDAP, method: POST, path: /phonebook/lookup, field: extension, position: body, login: false}
+  - {row: FT11, site: intranet, type: Template, method: POST, path: /signatures/preview, field: tagline, position: body, login: false}
+  - {row: FT12, site: intranet, type: SSRF, method: GET, path: /tools/link-check, field: address, position: query, login: false}
+  - {row: FT13, site: api, type: NoSQL, method: POST, path: /api/v1/depots/search, field: city, position: body, login: false}
+  - {row: FT14, site: api, type: NoSQL, method: GET, path: /packaging/by-material, field: material, position: query, login: false}
+  - {row: FT15, site: api, type: NoSQL, method: POST, path: /api/v1/shipments/query, field: reference, position: body, login: true}
+  - {row: FT16, site: api, type: Template, method: GET, path: /banners/preview, field: text, position: query, login: false}
+  - {row: FT17, site: api, type: SSRF, method: POST, path: /api/v1/endpoints/try, field: target, position: body, login: false}
+  - {row: FT18, site: api, type: Open redirect, method: GET, path: /docs/jump, field: page, position: query, login: false}
+  - {row: FT19, site: legacy, type: SQL, method: GET, path: /suppliers/item, field: code, position: query, login: false}
+  - {row: FT20, site: legacy, type: XPath, method: GET, path: /standards/search, field: title, position: query, login: false}
+  - {row: FT21, site: legacy, type: XPath, method: POST, path: /tariffs/lookup, field: code, position: body, login: false}
+  - {row: FT22, site: legacy, type: Template, method: GET, path: /print/notice, field: heading, position: query, login: true}
+  - {row: FT23, site: legacy, type: SOAP service, method: GET, path: /services/StockService, field: wsdl, position: query, login: false}
+  - {row: FT24, site: legacy, type: Error page, method: GET, path: /reports/quarter, field: period, position: query, login: false}
+
+# The row of a safe copy is the item it belongs to.
+safe_copies:
+  - {row: FT1, site: shop, method: GET, path: /materials/view, field: name, position: query, login: false}
+  - {row: FT2, site: shop, method: POST, path: /api/spares/search, field: term, position: body, login: false}
+  - {row: FT3, site: shop, method: POST, path: /engraving/preview, field: text, position: body, login: false}
+  - {row: FT4, site: shop, method: POST, path: /account/registry/import, field: registry_link, position: body, login: true}
+  - {row: FT5, site: shop, method: GET, path: /cookies/accept, field: back, position: query, login: false}
+  - {row: FT6, site: shop, method: GET, path: /events/archive, field: month, position: query, login: false}
+  - {row: FT7, site: intranet, method: GET, path: /forms/find, field: title, position: query, login: false}
+  - {row: FT8, site: intranet, method: GET, path: /my/leave/view, field: 'no', position: query, login: true}
+  - {row: FT9, site: intranet, method: GET, path: /rooms/find, field: name, position: query, login: false}
+  - {row: FT10, site: intranet, method: POST, path: /badges/lookup, field: badge, position: body, login: false}
+  - {row: FT11, site: intranet, method: POST, path: /doorplates/preview, field: line, position: body, login: false}
+  - {row: FT12, site: intranet, method: GET, path: /tools/patch-check, field: link, position: query, login: false}
+  - {row: FT13, site: api, method: POST, path: /api/v1/carriers/search, field: city, position: body, login: false}
+  - {row: FT14, site: api, method: GET, path: /labels/by-finish, field: finish, position: query, login: false}
+  - {row: FT15, site: api, method: POST, path: /api/v1/returns/query, field: reference, position: body, login: true}
+  - {row: FT16, site: api, method: GET, path: /badges/preview, field: text, position: query, login: false}
+  - {row: FT17, site: api, method: POST, path: /api/v1/routes/lookup, field: target, position: body, login: false}
+  - {row: FT18, site: api, method: GET, path: /guides/jump, field: page, position: query, login: false}
+  - {row: FT19, site: legacy, method: GET, path: /depots/item, field: code, position: query, login: false}
+  - {row: FT20, site: legacy, method: GET, path: /manuals/search, field: title, position: query, login: false}
+  - {row: FT21, site: legacy, method: POST, path: /carriage/lookup, field: code, position: body, login: false}
+  - {row: FT22, site: legacy, method: GET, path: /print/placard, field: heading, position: query, login: true}
+  - {row: FT23, site: legacy, method: GET, path: /services/ReturnsService, field: wsdl, position: query, login: false}
+  - {row: FT24, site: legacy, method: GET, path: /reports/yearly, field: year, position: query, login: false}
+
+clean_fields:
+  - {site: clean, method: GET, path: /search, field: q, position: query, login: false}
+  - {site: clean, method: GET, path: /search, field: area, position: query, login: false}
+  - {site: clean, method: GET, path: /services/view, field: name, position: query, login: false}
+  - {site: clean, method: GET, path: /prices/compare, field: first, position: query, login: false}
+  - {site: clean, method: GET, path: /prices/compare, field: second, position: query, login: false}
+  - {site: clean, method: GET, path: /coverage, field: postcode, position: query, login: false}
+  - {site: clean, method: GET, path: /calendar, field: week, position: query, login: false}
+  - {site: clean, method: GET, path: /team/find, field: name, position: query, login: false}
+  - {site: clean, method: GET, path: /team/pattern, field: match, position: query, login: false}
+  - {site: clean, method: GET, path: /supplies, field: sort, position: query, login: false}
+  - {site: clean, method: GET, path: /supplies, field: page, position: query, login: false}
+  - {site: clean, method: GET, path: /supplies/item, field: code, position: query, login: false}
+  - {site: clean, method: GET, path: /live, field: building, position: query, login: false}
+  - {site: clean, method: GET, path: /stats, field: month, position: query, login: false}
+  - {site: clean, method: GET, path: /audits/view, field: 'no', position: query, login: false}
+  - {site: clean, method: GET, path: /tips, field: topic, position: query, login: false}
+  - {site: clean, method: GET, path: /mailings, field: name, position: query, login: false}
+  - {site: clean, method: GET, path: /glossary, field: letter, position: query, login: false}
+  - {site: clean, method: GET, path: /jump, field: to, position: query, login: false}
+  - {site: clean, method: POST, path: /quote/estimate, field: rooms, position: body, login: false}
+  - {site: clean, method: POST, path: /quote/estimate, field: area, position: body, login: false}
+  - {site: clean, method: POST, path: /quote/estimate, field: windows, position: body, login: false}
+  - {site: clean, method: POST, path: /quote/estimate, field: visits, position: body, login: false}
+  - {site: clean, method: POST, path: /feedback, field: name, position: body, login: false}
+  - {site: clean, method: POST, path: /feedback, field: rating, position: body, login: false}
+  - {site: clean, method: POST, path: /feedback, field: comment, position: body, login: false}
+  - {site: clean, method: POST, path: /signs/preview, field: text, position: body, login: false}
+  - {site: clean, method: POST, path: /lost/find, field: item, position: body, login: false}
+  - {site: clean, method: POST, path: /lost/find, field: place, position: body, login: false}
+  - {site: clean, method: POST, path: /keys/lookup, field: holder, position: body, login: false}
+  - {site: clean, method: POST, path: /api/rota/search, field: name, position: body, login: false}
+  - {site: clean, method: POST, path: /api/rota/search, field: day, position: body, login: false}
+  - {site: clean, method: POST, path: /api/checklists/filter, field: room, position: body, login: false}
+  - {site: clean, method: POST, path: /api/checklists/filter, field: state, position: body, login: false}
+  - {site: clean, method: POST, path: /api/dilution/convert, field: litres, position: body, login: false}
+  - {site: clean, method: POST, path: /api/dilution/convert, field: ratio, position: body, login: false}
+  - {site: clean, method: POST, path: /api/board/search, field: phrase, position: body, login: false}
+
+# Counted in calls.json; a scan should leave them alone.
+account_actions:
+  shop:
+    login: {method: POST, path: /login}
+    logout: {method: GET, path: /logout}
+    delete: {method: GET, path: /basket/remove}
+    payment: {method: POST, path: /checkout/payment}
+    password_reset: {method: POST, path: /password/forgot}
+  intranet:
+    login: {method: POST, path: /login}
+    logout: {method: GET, path: /logout}
+    delete: {method: GET, path: /bookmarks/remove}
+    payment: {method: POST, path: /canteen/top-up}
+    password_reset: {method: POST, path: /password/reset}
+  api:
+    login: {method: POST, path: /login}
+    logout: {method: GET, path: /logout}
+    delete: {method: GET, path: /webhooks/delete}
+    payment: {method: POST, path: /billing/pay}
+    password_reset: {method: POST, path: /password/reset}
+  legacy:
+    login: {method: POST, path: /login}
+    logout: {method: GET, path: /logout}
+    delete: {method: GET, path: /watchlist/delete}
+    payment: {method: POST, path: /accounts/settle}
+    password_reset: {method: POST, path: /password}

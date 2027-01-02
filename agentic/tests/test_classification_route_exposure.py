@@ -4,6 +4,7 @@ A skill the project turned off still leaves the classifier prompt.
 """
 
 import contextvars
+import re
 import sys
 from pathlib import Path
 
@@ -41,7 +42,8 @@ def test_no_new_skill_letter_or_list_entry():
     assert "route_exposure" not in KNOWN_ATTACK_PATHS
     assert "route_exposure" not in classification._BUILTIN_SKILL_MAP
     letters = [letter for _, letter, _ in classification._BUILTIN_SKILL_MAP.values()]
-    assert len(letters) == len(set(letters)) == 14
+    assert len(letters) == len(set(letters)) == 28
+    assert all(re.fullmatch(r"[a-z]{1,2}", letter) for letter in letters)
     assert set(classification._BUILTIN_SKILL_MAP) <= KNOWN_ATTACK_PATHS
     assert set(classification._BUILTIN_SKILL_MAP) == set(classification._CLASSIFICATION_INSTRUCTIONS)
 

@@ -4,6 +4,7 @@ RedAmon - Docker Helper Functions
 Utilities for Docker container operations, image management, and file permissions.
 """
 
+import contextlib
 import os
 import re
 import shutil
@@ -173,7 +174,7 @@ def run_tool_container(cmd: Sequence[str], *, tool: str, timeout: float,
     Each run goes to the run's detail log (tool_log) unless ``record`` is
     False, which only housekeeping that scans nothing passes.
     """
-    from recon.helpers import tool_log
+    from recon.helpers import request_pacer, tool_log
 
     cmd = list(cmd)
     if len(cmd) < 2 or cmd[0] != "docker" or cmd[1] != "run":
@@ -182,8 +183,10 @@ def run_tool_container(cmd: Sequence[str], *, tool: str, timeout: float,
     argv = _with_name(cmd, name)
     started = time.monotonic()
     try:
-        done = subprocess.run(argv, capture_output=True, text=True, timeout=timeout,
-                              input=input, check=False)
+        # Housekeeping (not recorded) reaches no target, so it needs no turn.
+        with request_pacer.tool_turn() if record else contextlib.nullcontext():
+            done = subprocess.run(argv, capture_output=True, text=True, timeout=timeout,
+                                  input=input, check=False)
     except subprocess.TimeoutExpired as expired:
         kill_container(name)
         result = ToolContainerRun(name, None, _text(expired.stdout), _text(expired.stderr), True)

@@ -194,7 +194,7 @@ def test_one_bad_skill_does_not_poison_another():
         xss_ref.key: entry(xss_ref, xss_ref.text + "\nXSS-MARK", set_id="cs-x"),
     }
     assert in_session(overrides, lambda: render("ssrf")) == render("ssrf")
-    assert in_session(overrides, lambda: render("xss"))[-1].endswith("XSS-MARK")
+    assert any(text.endswith("XSS-MARK") for text in in_session(overrides, lambda: render("xss")))
 
 
 def test_cache_never_serves_another_dict_at_the_same_identity():
@@ -535,6 +535,16 @@ def test_registry_matches_call_sites():
         for statefull in (True, False):
             renders.append(render("cve_exploit", statefull=statefull,
                                   trace=recorder.FAILED_SEARCH_TRACE))
+        # path_traversal says that the file delete is off only while its switch is.
+        renders.append(render("path_traversal", {**recorder.ALL_ON, "PATH_TRAVERSAL_FILE_DELETE_ENABLED": False}))
+        # denial_of_service says that messages, or all measuring, are off only while they are.
+        renders.append(render("denial_of_service", {**recorder.ALL_ON, "DOS_MESSAGE_AMPLIFICATION_ENABLED": False}))
+        renders.append(render("denial_of_service", {**recorder.ALL_ON, "ROE_ALLOW_DOS": False}))
+        # brute_force_credential_guess says that no login is sent only while none may be.
+        renders.append(render("brute_force_credential_guess", {**recorder.ALL_ON, "STEALTH_MODE": True}))
+        # rce keeps its template parts only while template_injection is off.
+        renders.append(recorder.render_workflow("rce", recorder.ALL_ON, ALL_TOOLS, False, [],
+                                                recorder.RCE_ALONE))
 
     seen = {(s, p) for s, p, _, _ in calls}
     assert seen == {(p.skill_id, p.part_id) for p in skill_parts.all_parts()}

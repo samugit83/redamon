@@ -1,0 +1,5 @@
+# Secrets made by up.sh, and the windows of `check.py window`
+generated/
+__pycache__/
+# The repository root ignores *.bak; this one is a file of the lab
+!repos/portal/.npmrc.bak

@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import List, Optional
 
 # Import volume constant from docker helpers
+from recon.helpers import request_pacer
 from .docker_helpers import NUCLEI_TEMPLATES_VOLUME
 
 
@@ -213,7 +214,10 @@ def build_nuclei_command(
         cmd.extend(["-exclude-tags", ",".join(exclude_tags)])
     
     # Rate limiting
-    if rate_limit > 0:
+    if request_pacer.ceiling():
+        cmd.extend(["-rate-limit", "1", "-rate-limit-duration",
+                    f"{round(request_pacer.window_per_request_s() * 1000)}ms"])
+    elif rate_limit > 0:
         cmd.extend(["-rate-limit", str(rate_limit)])
     
     if bulk_size > 0:
@@ -246,7 +250,11 @@ def build_nuclei_command(
     # in the image instead of downloading its own build via go-rod: there is
     # no linux/arm64 build to download, so on arm64 the download fails and
     # both passes die with "can't find a browser binary for your OS" (#276).
-    if headless:
+    if headless and request_pacer.ceiling():
+        # A page a browser opens loads its own files, outside nuclei's rate limit.
+        print("[-][Nuclei] Headless templates not run: a browser cannot hold the "
+              f"{request_pacer.ceiling():g} rps RoE ceiling")
+    elif headless:
         cmd.append("-headless")
         cmd.append("-system-chrome")
     

@@ -127,6 +127,42 @@ describe('the Same as picker', () => {
   })
 })
 
+describe('the Same as picker on a finding of the Injection Point Scan', () => {
+  const lead = { ...agentRow, id: 'injection_point_1', name: 'Possible SQL injection', source: 'injection_point_scan' }
+
+  test('it is offered, and only findings of other scanners can be picked', async () => {
+    serve({ found: true, row: lead, group: [], detector: { key: '', real: 0, fp: 0 } }, [...SCANNERS,
+      { ...scanner('injection_point_2', 'SQL injection, another field'), source: 'injection_point_scan' },
+      { ...scanner('agent-other', 'SQL injection the agent found'), source: 'agent' }])
+    const { onVerdict } = renderPanel(lead)
+    const section = within(await decision())
+    fireEvent.click(section.getByRole('button', { name: /Same as…/ }))
+    fireEvent.change(await section.findByLabelText('Search the scanner findings'), { target: { value: 'sql' } })
+    const items = within(section.getByRole('list', { name: 'Matching findings' })).getAllByRole('button')
+    expect(items.map(m => m.textContent)).toEqual([expect.stringContaining('SQL injection in id')])
+    fireEvent.click(items[0])
+    await waitFor(() => expect(onVerdict).toHaveBeenCalledWith('duplicate', '',
+      { id: 'nuclei-sqli-1', label: 'Vulnerability', name: 'SQL injection in id' }))
+  })
+
+  test('another scanner\'s finding still has no Same as', async () => {
+    serve({ found: true, row: SCANNERS[0], group: [], detector: { key: '', real: 0, fp: 0 } })
+    renderPanel(SCANNERS[0])
+    expect(within(await decision()).queryByRole('button', { name: /Same as…/ })).toBeNull()
+  })
+
+  test('the finding it was marked the same as names the scan', async () => {
+    serve({ found: true, row: SCANNERS[0], group: [], detector: { key: '', real: 0, fp: 0 },
+      agent_duplicates: [{ id: lead.id, name: lead.name, source: lead.source, proven: false, observations: 0,
+        marked_at: '2026-11-27T10:00:00Z' }] })
+    renderPanel(SCANNERS[0])
+    expect(await screen.findByRole('heading', { name: 'Also found by the Injection Point Scan' })).toBeInTheDocument()
+    const listed = screen.getByTestId('agent-duplicates')
+    expect(listed).toHaveTextContent('Injection Point Scan · marked')
+    expect(listed).not.toHaveTextContent('demonstrated')
+  })
+})
+
 describe('a standing Same as', () => {
   test('names the finding it duplicates, opens it, and offers Reset', async () => {
     serve({ found: true, row: sameAsRow, group: [], detector: { key: '', real: 0, fp: 0 }, agent: agentBlock,

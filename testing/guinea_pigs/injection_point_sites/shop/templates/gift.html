@@ -1,0 +1,4 @@
+{% extends "layout.html" %}
+{% block body %}<h1>{{ title }}</h1><p>{{ lead }}</p>
+<form method="post" action="{{ action }}"><label>{{ label }}<textarea name="{{ field }}" rows="3">{{ sample }}</textarea></label>
+<button>Preview</button></form>{% endblock %}

@@ -259,6 +259,7 @@ const TOOL_QUERIES: Record<string, ToolQuery> = {
     cypher: () => `OPTIONAL MATCH (e:Endpoint {user_id: $uid, project_id: $pid})
       WITH count(DISTINCT e) AS endpointCount
       OPTIONAL MATCH (p:Parameter {user_id: $uid, project_id: $pid})
+        WHERE NOT coalesce(p.form_hidden, false)
       WITH endpointCount, count(DISTINCT p) AS parameterCount
       OPTIONAL MATCH (e2:Endpoint {user_id: $uid, project_id: $pid})
         WHERE e2.ai_interface_type IS NOT NULL AND e2.ai_interface_type <> 'non-llm'
@@ -334,6 +335,7 @@ const TOOL_QUERIES: Record<string, ToolQuery> = {
   },
   WebCachePoison: JS_TOOL,
   RouteExposure: JS_TOOL,
+  InjectionPointScan: JS_TOOL,
   VhostSni: {
     cypher: q => `${q.domains}
       ${q.subPath('')}

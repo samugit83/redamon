@@ -86,6 +86,10 @@ from prompts.rce_prompts import (
     RCE_OOB_WORKFLOW,
     RCE_DESERIALIZATION_WORKFLOW,
     RCE_PAYLOAD_REFERENCE,
+    RCE_SSTI_EL,
+    RCE_SSTI_EL_OOB,
+    RCE_SSTI_EL_POINTER,
+    RCE_SSTI_EL_REFERENCE,
 )
 from prompts.classification import (
     _RCE_SECTION, _BUILTIN_SKILL_MAP, _CLASSIFICATION_INSTRUCTIONS,
@@ -203,9 +207,8 @@ class TestRceToolsFormatting(unittest.TestCase):
 
     def test_format_no_placeholder_artifacts(self):
         """After format(), no `{rce_*}` placeholder remnants should remain.
-        Note: literal `{{ }}` in the rendered output is FINE -- those are Jinja2
-        / Twig SSTI payload examples (e.g. `{{7*7}}`). We only ban placeholder-
-        shaped survivors that would mean .format() didn't substitute them."""
+        We only ban placeholder-shaped survivors that would mean .format() didn't
+        substitute them."""
         out = _format_rce_tools()
         leftover = re.findall(r'\{rce_[a-z_]+\}', out)
         self.assertEqual(leftover, [],
@@ -251,19 +254,20 @@ class TestRceToolsFormatting(unittest.TestCase):
 # =============================================================================
 
 class TestRceToolsContent(unittest.TestCase):
-    """The prompt must cover the six RCE primitives, oracles, OWASP stages,
+    """The prompt must cover its RCE primitives, oracles, OWASP stages,
     proof levels, and the false-positive gate. Each is a load-bearing
     contract Strix+Shannon were chosen for."""
 
     def setUp(self):
         self.out = _format_rce_tools()
 
-    def test_six_primitives_listed(self):
-        for primitive in ["command injection", "Server-side template injection",
-                          "deserialization", "expression languages",
+    def test_primitives_listed(self):
+        for primitive in ["command injection", "deserialization",
                           "Media + document pipelines", "SSRF-to-RCE"]:
             self.assertIn(primitive.lower(), self.out.lower(),
                           f"missing primitive: {primitive}")
+        for primitive in ["Server-side template injection", "expression languages"]:
+            self.assertIn(primitive, RCE_SSTI_EL)
 
     def test_all_steps_present(self):
         for step in ["Step 1: Reuse recon", "Step 2: Surface candidate sinks",
@@ -283,12 +287,13 @@ class TestRceToolsContent(unittest.TestCase):
         self.assertIn("Output-based", self.out)
 
     def test_step4_subsections_for_each_primitive(self):
-        for sub in ["4A. Command injection", "4B. SSTI",
-                    "4C. Insecure deserialization",
-                    "4D. Eval / expression",
-                    "4E. Media-pipeline RCE",
-                    "4F. SSRF to RCE"]:
+        for sub in ["4A. Command injection",
+                    "4B. Insecure deserialization",
+                    "4C. Media-pipeline RCE",
+                    "4D. SSRF to RCE"]:
             self.assertIn(sub, self.out)
+        for sub in ["4E. SSTI", "4F. Eval / expression"]:
+            self.assertIn(sub, RCE_SSTI_EL)
 
     def test_proof_levels_table(self):
         for level in ["Level 1", "Level 2", "Level 3", "Level 4"]:
@@ -348,7 +353,7 @@ class TestRceToolsContent(unittest.TestCase):
 # =============================================================================
 
 class TestSubPromptsBraceCorrectness(unittest.TestCase):
-    """The 3 appended-raw constants must use SINGLE braces for tool-call JSON
+    """The appended-raw constants must use SINGLE braces for tool-call JSON
     (they are not .format()'d). SSTI payloads inside them legitimately use
     literal `{{ }}` (Jinja2/Twig syntax) -- those are fine.
 
@@ -361,6 +366,10 @@ class TestSubPromptsBraceCorrectness(unittest.TestCase):
         ("RCE_OOB_WORKFLOW", RCE_OOB_WORKFLOW),
         ("RCE_DESERIALIZATION_WORKFLOW", RCE_DESERIALIZATION_WORKFLOW),
         ("RCE_PAYLOAD_REFERENCE", RCE_PAYLOAD_REFERENCE),
+        ("RCE_SSTI_EL", RCE_SSTI_EL),
+        ("RCE_SSTI_EL_POINTER", RCE_SSTI_EL_POINTER),
+        ("RCE_SSTI_EL_OOB", RCE_SSTI_EL_OOB),
+        ("RCE_SSTI_EL_REFERENCE", RCE_SSTI_EL_REFERENCE),
         ("RCE_AGGRESSIVE_DISABLED", RCE_AGGRESSIVE_DISABLED),
         ("RCE_AGGRESSIVE_ENABLED", RCE_AGGRESSIVE_ENABLED),
     ]
@@ -395,8 +404,8 @@ class TestSubPromptsBraceCorrectness(unittest.TestCase):
     def test_oob_jinja2_payload_renders_correctly(self):
         """Legitimate Jinja2 SSTI example must use literal `{{...}}`."""
         self.assertIn(
-            "{{config.update(__import__('os').popen",
-            RCE_OOB_WORKFLOW,
+            "{{ cycler.__init__.__globals__.os.popen('curl",
+            RCE_SSTI_EL_OOB,
         )
 
 
@@ -435,7 +444,8 @@ class TestSubPromptsContent(unittest.TestCase):
     def test_payload_reference_ssti_engines(self):
         for engine in ["Jinja2", "Twig", "Freemarker", "Velocity", "EJS",
                        "Handlebars", "Thymeleaf", "Pug", "ERB"]:
-            self.assertIn(engine, RCE_PAYLOAD_REFERENCE)
+            self.assertIn(engine, RCE_SSTI_EL_REFERENCE)
+            self.assertNotIn(engine, RCE_PAYLOAD_REFERENCE)
 
     def test_payload_reference_log4shell_pattern(self):
         self.assertIn("CVE-2021-44228", RCE_PAYLOAD_REFERENCE)
@@ -613,6 +623,14 @@ class TestGetPhaseToolsRceBranch(unittest.TestCase):
         out = _call_get_phase_tools("rce", {"rce"})
         self.assertIn("## RCE Payload Reference", out)
 
+    def test_the_template_class_follows_the_template_injection_skill(self):
+        alone = _call_get_phase_tools("rce", {"rce"})
+        self.assertIn("4E. SSTI", alone)
+        self.assertNotIn(RCE_SSTI_EL_POINTER, alone)
+        beside = _call_get_phase_tools("rce", {"rce", "template_injection"})
+        self.assertNotIn("4E. SSTI", beside)
+        self.assertIn(RCE_SSTI_EL_POINTER, beside)
+
     def test_rce_oob_only_when_setting_on(self):
         on = _call_get_phase_tools("rce", {"rce"}, rce_oob=True)
         self.assertIn("## OOB / Blind RCE Workflow (interactsh DNS+HTTP callbacks)", on)
@@ -684,7 +702,9 @@ class TestSmokeImports(unittest.TestCase):
     def test_rce_constants_in_all(self):
         import prompts as pkg
         for name in ['RCE_TOOLS', 'RCE_OOB_WORKFLOW',
-                     'RCE_DESERIALIZATION_WORKFLOW', 'RCE_PAYLOAD_REFERENCE']:
+                     'RCE_DESERIALIZATION_WORKFLOW', 'RCE_PAYLOAD_REFERENCE',
+                     'RCE_SSTI_EL', 'RCE_SSTI_EL_POINTER', 'RCE_SSTI_EL_OOB',
+                     'RCE_SSTI_EL_REFERENCE']:
             self.assertIn(name, pkg.__all__, f"{name} missing from __all__")
 
 

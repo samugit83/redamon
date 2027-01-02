@@ -46,6 +46,7 @@ AI_OFF = [
     "domainReconAiTxtHintEnabled", "domainReconAiNsHintEnabled", "ffufAiExtensions", "ffufJevBasePaths",
     "hakrawlerJevSeedOrder", "nucleiAiTags", "nucleiAiResponseFilter", "wafAiClassifier", "takeoverAiClassifier",
     "routeExposureJevAssess", "routeExposureJevRank", "routeExposureJevWallCheck", "serializedScanJevRank",
+    "injectionPointScanJevErrors", "injectionPointScanJevRank", "injectionPointScanJevSsrf",
 ]
 
 SETTINGS = {

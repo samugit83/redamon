@@ -82,7 +82,7 @@ from recon.helpers import (
     # Security checks
     run_security_checks,
 )
-from recon.helpers import tool_log
+from recon.helpers import request_pacer, tool_log
 from recon.helpers.security_checks import page_content_enabled
 from recon.helpers.isolated_result import TopLevelKeys
 from recon.helpers.target_admission import admission_context, admit_urls
@@ -195,6 +195,7 @@ def _nuclei_kill_container(container_name: str) -> None:
     kill_container(container_name)
 
 
+@request_pacer.tool_turn()
 def _execute_nuclei_pass(cmd: list, output_file: str, label: str,
                          runtime_cap: float = 0, container_name: str = None) -> tuple:
     """

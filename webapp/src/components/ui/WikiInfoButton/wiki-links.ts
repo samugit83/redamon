@@ -80,6 +80,7 @@ export const TOOL_WIKI: Record<string, { page: string; anchor?: string }> = {
   Tlsx:               { page: 'TLS-Certificate-Grab' },
   WebCachePoison:     { page: 'Web-Cache-Poisoning' },
   RouteExposure:      { page: 'Route-Exposure-Scan' },
+  InjectionPointScan: { page: 'Injection-Point-Scan' },
 
   // CVE & MITRE
   CveLookup:          { page: 'Project-Settings-Reference', anchor: 'cve-enrichment' },

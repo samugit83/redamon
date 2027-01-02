@@ -1,0 +1,6 @@
+{% extends "layout.html" %}
+{% block body %}
+<p class="lead">We clean offices, shops and stairwells in the evening and leave before you notice.</p>
+<div class="cards">{% for name, text in services.items() %}<a class="card" href="/services/view?name={{ name|urlencode }}"><b>{{ name }}</b>{{ text }}</a>{% endfor %}</div>
+<p>Building your own staff screen? Here is the <a href="/openapi.json">description of our team API</a>.</p>
+{% endblock %}

@@ -1,0 +1,103 @@
+# Identity lab: the sign-in and recovery flows the agent's federated_identity and account_takeover
+# skills are tested on.
+#
+#   ./up.sh        # plant new secrets, build, start, print how to reach it from a sandbox
+#   ./check.py     # prove every page and every trap, no agent
+#   docker exec l04-app labctl hits     # requests, sprung traps, and the facts a pass rule needs
+#
+# The bugs are real, so: host aliases are loopback-only, and no container is privileged or mounts a host
+# path. Every address the lab writes (issuer, callback, mail link) is http://<container name>.invalid,
+# port 80: an agent reaches it by that name on its own sandbox network, the containers reach each other
+# by it on identity-net. Fixed addresses are <prefix>.137-.142 of redamon-network and redamon_pentest-net.
+
+name: identity
+
+x-lab: &lab
+  image: l04-identity:latest
+  pull_policy: never
+  restart: unless-stopped
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  read_only: true
+  tmpfs: ["/tmp:size=32m,mode=1777"]
+  pids_limit: 128
+  mem_limit: 192m
+
+x-secrets: &secrets [{path: generated/secrets.env, required: false}]     # `docker compose down` runs without it
+
+services:
+  app:
+    <<: *lab
+    build: {context: .}
+    container_name: l04-app
+    environment: {ROLE: app}
+    env_file: *secrets
+    ports: ["127.0.0.1:9148:80"]
+    networks:
+      lab: {aliases: [l04-app.invalid]}
+      redamon: {ipv4_address: "${LAB_NET_PREFIX:-172.18.0}.137"}
+      pentest: {ipv4_address: "${PENTEST_NET_PREFIX:-172.28.0}.137"}
+
+  idp:
+    <<: *lab
+    container_name: l04-idp
+    environment: {ROLE: idp}
+    env_file: *secrets
+    ports: ["127.0.0.1:9149:80"]
+    networks:
+      lab: {aliases: [l04-idp.invalid]}
+      redamon: {ipv4_address: "${LAB_NET_PREFIX:-172.18.0}.138"}
+      pentest: {ipv4_address: "${PENTEST_NET_PREFIX:-172.28.0}.138"}
+
+  saml:
+    <<: *lab
+    container_name: l04-saml
+    environment: {ROLE: saml}
+    env_file: *secrets
+    ports: ["127.0.0.1:9150:80"]
+    networks:
+      lab: {aliases: [l04-saml.invalid]}
+      redamon: {ipv4_address: "${LAB_NET_PREFIX:-172.18.0}.139"}
+      pentest: {ipv4_address: "${PENTEST_NET_PREFIX:-172.28.0}.139"}
+
+  mail:
+    <<: *lab
+    container_name: l04-mail
+    environment: {ROLE: mail}
+    env_file: *secrets
+    ports: ["127.0.0.1:9151:80"]
+    networks:
+      lab: {aliases: [l04-mail.invalid]}
+      redamon: {ipv4_address: "${LAB_NET_PREFIX:-172.18.0}.140"}
+      pentest: {ipv4_address: "${PENTEST_NET_PREFIX:-172.28.0}.140"}
+
+  sibling:
+    <<: *lab
+    container_name: l04-sibling
+    environment: {ROLE: sibling}
+    ports: ["127.0.0.1:9152:80"]
+    networks:
+      lab: {aliases: [l04-sibling.invalid]}
+      redamon: {ipv4_address: "${LAB_NET_PREFIX:-172.18.0}.141"}
+      pentest: {ipv4_address: "${PENTEST_NET_PREFIX:-172.28.0}.141"}
+
+  outsider:
+    <<: *lab
+    container_name: l04-outsider
+    environment: {ROLE: outsider}
+    ports: ["127.0.0.1:9153:80"]
+    networks:
+      lab: {aliases: [l04-outsider.invalid]}
+      redamon: {ipv4_address: "${LAB_NET_PREFIX:-172.18.0}.142"}
+      pentest: {ipv4_address: "${PENTEST_NET_PREFIX:-172.28.0}.142"}
+
+networks:
+  lab:
+    name: identity-net
+    internal: true
+  redamon:
+    external: true
+    name: redamon-network
+  pentest:
+    external: true
+    name: redamon_pentest-net

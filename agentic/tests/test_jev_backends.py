@@ -364,9 +364,17 @@ def test_no_request_field_can_turn_the_provider_test_into_a_billed_call(client, 
     assert all(req.method == "GET" for req in seen)
 
 
-def test_direct_free_proof_requires_the_pinned_model(client):
-    with patch.object(jc, "list_models", AsyncMock(return_value=["jev-latest"])), \
+def test_direct_free_proof_accepts_a_key_when_only_aliases_are_listed(client):
+    """TypeSafe's list holds no version names: asking for the pinned one refused every key."""
+    with patch.object(jc, "list_models", AsyncMock(return_value=["jev-latest", "jev-preview"])), \
          patch.object(jc, "system_one", AsyncMock()) as inference:
         response = post_test(client, providerType="jev")
-    assert response.status_code == 400 and response.json()["success"] is False
+    assert response.status_code == 200 and response.json()["success"] is True
+    assert "Jev 1.13.0 and credit not tested" in response.json()["response_text"]
     inference.assert_not_called()
+
+
+def test_direct_free_proof_needs_a_model_list(client):
+    with patch.object(jc, "list_models", AsyncMock(return_value=[])):
+        response = post_test(client, providerType="jev")
+    assert response.status_code == 400 and response.json()["success"] is False

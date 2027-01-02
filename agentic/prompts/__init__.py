@@ -6,6 +6,7 @@ Includes phase-aware reasoning, tool descriptions, and structured output formats
 """
 
 import logging
+import math
 
 import core_plugins
 
@@ -28,6 +29,8 @@ from .base import (
     build_tool_availability_table,
     build_informational_tool_descriptions,
     build_compact_tool_list,
+    FOCUSED_SKILLS,
+    build_focus_rules,
     build_informational_guidance,
     build_attack_path_behavior,
     build_tool_args_section,
@@ -51,10 +54,24 @@ from .cve_exploit_prompts import (
     NO_MODULE_FALLBACK_STATELESS,
 )
 
+# Re-export from CI/CD and supply chain prompts
+from .supply_chain_cicd_prompts import (
+    SUPPLY_CHAIN_TOOLS,
+    SUPPLY_CHAIN_REPOSITORY,
+    SUPPLY_CHAIN_PROOF,
+    SUPPLY_CHAIN_WORKFLOW_READER,
+    SUPPLY_CHAIN_LIVE_CHECK,
+    SUPPLY_CHAIN_REFERENCE,
+    build_supply_chain_cicd_parts,
+)
+
 # Re-export from Hydra brute force prompts
 from .brute_force_credential_guess_prompts import (
     HYDRA_BRUTE_FORCE_TOOLS,
     HYDRA_WORDLIST_GUIDANCE,
+    BRUTE_FORCE_DEFAULT_CREDENTIALS,
+    BRUTE_FORCE_DEFAULT_CREDENTIALS_CHECK,
+    BRUTE_FORCE_DEFAULT_CREDENTIALS_OFF,
 )
 
 # Re-export from phishing / social engineering prompts
@@ -68,6 +85,12 @@ from .denial_of_service_prompts import (
     DOS_TOOLS,
     DOS_VECTOR_SELECTION,
     DOS_VERIFICATION_GUIDE,
+    DOS_MEASURE_FIRST,
+    DOS_ALGORITHMIC_COMPLEXITY,
+    DOS_MALFORMED_INPUT,
+    DOS_MESSAGE_AMPLIFICATION,
+    DOS_MESSAGE_AMPLIFICATION_OFF,
+    DOS_MEASURING_OFF,
 )
 
 # Re-export from SQL injection prompts
@@ -75,6 +98,7 @@ from .sql_injection_prompts import (
     SQLI_TOOLS,
     SQLI_OOB_WORKFLOW,
     SQLI_PAYLOAD_REFERENCE,
+    SQLI_INJECTION_POINT_LEADS,
 )
 
 # Re-export from XSS prompts
@@ -82,6 +106,11 @@ from .xss_prompts import (
     XSS_TOOLS,
     XSS_BLIND_WORKFLOW,
     XSS_PAYLOAD_REFERENCE,
+    XSS_BROWSER_PROOF,
+    XSS_CSP_BYPASS_EXTRA,
+    XSS_MXSS_SANITIZER,
+    XSS_CSTI,
+    XSS_DELIVERY_CHAINS,
 )
 
 # Re-export from SSRF prompts
@@ -91,6 +120,12 @@ from .ssrf_prompts import (
     SSRF_GOPHER_CHAINS,
     SSRF_DNS_REBINDING,
     SSRF_PAYLOAD_REFERENCE,
+    SSRF_PROTOCOL_EDGES,
+    SSRF_REDIRECT_LOOP,
+    SSRF_REDIRECT_OWN_SERVER,
+    SSRF_H2_CONNECT,
+    SSRF_EDGE_PROOF,
+    SSRF_INJECTION_POINT_LEADS,
     SSRF_CLOUD_PROVIDER_BLOCKS,
     SSRF_CLOUD_DISABLED_STUB,
 )
@@ -103,8 +138,16 @@ from .rce_prompts import (
     RCE_OOB_WORKFLOW,
     RCE_DESERIALIZATION_WORKFLOW,
     RCE_PAYLOAD_REFERENCE,
+    RCE_SSTI_EL,
+    RCE_SSTI_EL_POINTER,
+    RCE_SSTI_EL_OOB,
+    RCE_SSTI_EL_REFERENCE,
+    RCE_ARGUMENT_INJECTION,
+    RCE_ARGUMENT_INJECTION_COMMAND,
+    RCE_SOAP_CLIENT_PROXY,
     RCE_ROUTE_EXPOSURE_CONSOLES,
     RCE_HEAPDUMP_ANALYSIS,
+    RCE_INJECTION_POINT_LEADS,
 )
 
 # Re-export from Path Traversal / LFI / RFI prompts
@@ -114,8 +157,67 @@ from .deserialization_prompts import (
     DESERIALIZATION_PAYLOAD_REFERENCE,
     build_deserialization_parts,
 )
+from .federated_identity_prompts import (
+    FEDERATED_TOOLS,
+    FEDERATED_BROWSER_FLOW,
+    FEDERATED_REDIRECT_MATRIX,
+    FEDERATED_BROWSER_CHECKS,
+    FEDERATED_SAML_WRAPPING,
+    FEDERATED_TAKEOVER_PROOF,
+    FEDERATED_ACCOUNT_CHANGES,
+    FEDERATED_PROOF,
+    ACCESS_CONTROL_FEDERATED_POINTER,
+    CRYPTO_ATTACK_FEDERATED_POINTER,
+    build_federated_identity_parts,
+)
+from .account_takeover_prompts import (
+    ACCOUNT_TAKEOVER_TOOLS,
+    ACCOUNT_TAKEOVER_FIND_FLOW,
+    ACCOUNT_TAKEOVER_HELPER,
+    ACCOUNT_TAKEOVER_FLOW_CHECKS,
+    ACCOUNT_TAKEOVER_RESET_FLOW,
+    ACCOUNT_TAKEOVER_CODES,
+    ACCOUNT_TAKEOVER_CODE_LIMIT,
+    ACCOUNT_TAKEOVER_PRE_ACCOUNT,
+    ACCOUNT_TAKEOVER_SECOND_ACCOUNT,
+    ACCOUNT_TAKEOVER_RECORD,
+    ACCESS_CONTROL_ACCOUNT_TAKEOVER_POINTER,
+    CRYPTO_ATTACK_ACCOUNT_TAKEOVER_POINTER,
+    BRUTE_FORCE_ACCOUNT_TAKEOVER_POINTER,
+    build_account_takeover_parts,
+)
+from .template_injection_prompts import (
+    TEMPLATE_INJECTION_TOOLS,
+    TEMPLATE_INJECTION_RECON_LEADS,
+    TEMPLATE_INJECTION_FIND_SURFACE,
+    TEMPLATE_INJECTION_ORACLES,
+    TEMPLATE_INJECTION_ENGINE_REFERENCE,
+    TEMPLATE_INJECTION_SCANNERS,
+    TEMPLATE_INJECTION_STORED_SINKS,
+    TEMPLATE_INJECTION_OOB_WORKFLOW,
+    TEMPLATE_INJECTION_EXEC_STEP,
+    TEMPLATE_INJECTION_EXEC_OOB,
+    TEMPLATE_INJECTION_RECORD,
+    TEMPLATE_INJECTION_INJECTION_POINT_LEADS,
+    build_template_injection_parts,
+)
+from .orm_nosql_injection_prompts import (
+    ORM_NOSQL_TOOLS,
+    ORM_NOSQL_PROOF,
+    ORM_NOSQL_REFERENCE,
+    ORM_NOSQL_SCRIPTED_PROOF,
+    ORM_NOSQL_EXTRACTION,
+    ORM_NOSQL_EXTRACTION_LOGIN,
+    ORM_NOSQL_INJECTION_POINT_LEADS,
+    ACCESS_CONTROL_ORM_NOSQL_POINTER,
+    SQLI_ORM_NOSQL_POINTER,
+    build_orm_nosql_parts,
+)
 from .path_traversal_prompts import (
     PATH_TRAVERSAL_TOOLS,
+    PATH_TRAVERSAL_FILE_DELETE,
+    PATH_TRAVERSAL_FILE_DELETE_OFF,
+    PATH_TRAVERSAL_FILE_DELETE_PROOF,
     PATH_TRAVERSAL_PHP_WRAPPERS,
     PATH_TRAVERSAL_OOB_WORKFLOW,
     PATH_TRAVERSAL_ARCHIVE_EXTRACTION,
@@ -133,22 +235,154 @@ from .http_smuggling_prompts import (
     HTTP_SMUGGLING_MUTATION_FUZZING_STEP,
     HTTP_SMUGGLING_H2_STEP,
     HTTP_SMUGGLING_CLIENT_SIDE_STEP,
+    HTTP_SMUGGLING_WEB_CACHE_POINTER,
+)
+
+# Re-export from web cache poisoning prompts
+from .web_cache_poisoning_prompts import (
+    WEB_CACHE_TOOLS,
+    WEB_CACHE_PROOF,
+    WEB_CACHE_PROBER,
+    WEB_CACHE_INNER_STORE,
+    WEB_CACHE_PRIVATE_PAGE,
+    WEB_CACHE_REFERENCE,
+    build_web_cache_parts,
+)
+
+# Re-export from Cloud IAM prompts
+from .cloud_iam_prompts import (
+    CLOUD_IAM_TOOLS,
+    CLOUD_IAM_PROOF,
+    CLOUD_IAM_READER,
+    CLOUD_IAM_OBJECT,
+    SSRF_CLOUD_IAM_POINTER,
+    build_cloud_iam_parts,
+)
+
+# Re-export from Parser Differentials prompts
+from .parser_differential_prompts import (
+    PARSER_DIFFERENTIAL_TOOLS,
+    PARSER_DIFFERENTIAL_PROOF,
+    PARSER_DIFFERENTIAL_READER,
+    PARSER_DIFFERENTIAL_LETTERS,
+    PARSER_DIFFERENTIAL_MORE_FORMS,
+    PARSER_DIFFERENTIAL_ACCOUNTS,
+    PARSER_DIFFERENTIAL_REFERENCE,
+    ACCESS_CONTROL_PARSER_DIFFERENTIAL_POINTER,
+    build_parser_differential_parts,
+)
+
+# Re-export from Client-Side DOM Attacks prompts
+from .client_side_dom_prompts import (
+    CLIENT_SIDE_TOOLS,
+    CLIENT_SIDE_PROOF,
+    CLIENT_SIDE_SCRIPT,
+    CLIENT_SIDE_ANSWER_SOURCE,
+    CLIENT_SIDE_PAGE_STATE,
+    CLIENT_SIDE_REFERENCE,
+    XSS_CLIENT_SIDE_POINTER,
+    build_client_side_parts,
+)
+
+# Re-export from Cross-Origin Attacks prompts
+from .cross_origin_attacks_prompts import (
+    CROSS_ORIGIN_TOOLS,
+    CROSS_ORIGIN_PROOF,
+    CROSS_ORIGIN_KIT,
+    CROSS_ORIGIN_SIGN_IN,
+    CROSS_ORIGIN_FORM_LOOK,
+    CROSS_ORIGIN_FORM_CHANGE,
+    CROSS_ORIGIN_SOCKET,
+    CROSS_ORIGIN_MARKUP,
+    CROSS_ORIGIN_LEAKS,
+    CROSS_ORIGIN_TIMING,
+    CROSS_ORIGIN_LEADS,
+    build_cross_origin_parts,
 )
 
 # Re-export from XML External Entity (XXE) injection prompts
 from .xxe_prompts import XXE_TOOLS
-from .crypto_attack_prompts import CRYPTO_ATTACK_TOOLS
+from .crypto_attack_prompts import (
+    CRYPTO_ATTACK_TOOLS,
+    CRYPTO_ATTACK_AUTHENTICITY,
+    CRYPTO_ATTACK_KEY_REUSE,
+    CRYPTO_ATTACK_SPEC_GAPS,
+    CRYPTO_ATTACK_HASH_POLICY,
+    CRYPTO_ATTACK_HASH_SAMPLE,
+    CRYPTO_ATTACK_TIMING_COMPARE,
+    CRYPTO_ATTACK_RECORD,
+)
+from .llm_application_attack_prompts import (
+    LLM_APP_TOOLS,
+    LLM_APP_PROOF,
+    LLM_APP_CONVERSATION,
+    LLM_APP_CLASSES,
+    LLM_APP_RENDERED,
+    LLM_APP_CHANGES,
+    build_llm_application_parts,
+)
 
 # Re-export from unclassified attack path prompts
 from .unclassified_prompts import UNCLASSIFIED_EXPLOIT_TOOLS
 
 # Re-export from Broken Access Control / Authorization Bypass prompts
+from .race_condition_prompts import (
+    RACE_CONDITION_TOOLS,
+    RACE_CONDITION_METHOD,
+    RACE_CONDITION_PATTERNS,
+    RACE_CONDITION_BURST,
+    RACE_CONDITION_BATCH,
+    RACE_CONDITION_VALUE,
+    RACE_CONDITION_RECORD,
+    ACCESS_CONTROL_RACE_POINTER,
+    build_race_condition_parts,
+)
+from .business_logic_prompts import (
+    BUSINESS_LOGIC_TOOLS,
+    BUSINESS_LOGIC_METHOD,
+    BUSINESS_LOGIC_PATTERNS,
+    BUSINESS_LOGIC_PAID_FEATURES,
+    BUSINESS_LOGIC_CART_SCRIPT,
+    BUSINESS_LOGIC_LIMITS,
+    BUSINESS_LOGIC_CAPTCHA,
+    BUSINESS_LOGIC_COMPLETE,
+    BUSINESS_LOGIC_RECORD,
+    ACCESS_CONTROL_BUSINESS_LOGIC_POINTER,
+    build_business_logic_parts,
+)
+from .api_protocol_attacks_prompts import (
+    API_PROTOCOL_TOOLS,
+    API_PROTOCOL_PROOF,
+    API_PROTOCOL_SCHEMA_READER,
+    API_PROTOCOL_ADMIN,
+    API_PROTOCOL_MORE_DOORS,
+    API_PROTOCOL_GRPC,
+    API_PROTOCOL_WEBHOOKS,
+    API_PROTOCOL_CHANGES,
+    ACCESS_CONTROL_API_PROTOCOL_POINTER,
+    build_api_protocol_parts,
+)
 from .access_control_prompts import (
+    ACCESS_CONTROL_LIFECYCLE, ACCESS_CONTROL_FAIL_OPEN, ACCESS_CONTROL_STEP_RECORD,
     ACCESS_CONTROL_TOOLS, ACCESS_CONTROL_ROUTE_EXPOSURE_LEADS, ACCESS_CONTROL_ROUTE_EXPOSURE_BROWSER_LEADS,
 )
 from .safe_handling_prompts import (
+    CROSS_ORIGIN_SAFE_STATE,
+    CROSS_ORIGIN_SAFE_VALUES,
+    CLIENT_SIDE_SAFE_STATE,
+    CLIENT_SIDE_SAFE_VALUES,
+    PARSER_DIFFERENTIAL_SAFE_STATE,
+    PARSER_DIFFERENTIAL_SAFE_VALUES,
     ACCESS_CONTROL_SAFE_STATE,
     ACCESS_CONTROL_SAFE_VALUES,
+    LLM_APP_SAFE_STATE,
+    LLM_APP_SAFE_VALUES,
+    API_PROTOCOL_SAFE_STATE,
+    API_PROTOCOL_SAFE_VALUES,
+    WEB_CACHE_SAFE_STATE,
+    WEB_CACHE_SAFE_VALUES,
+    ORM_NOSQL_SAFE_STATE,
+    ORM_NOSQL_SAFE_VALUES,
     PATH_TRAVERSAL_SAFE_STATE,
     PATH_TRAVERSAL_SAFE_VALUES,
 )
@@ -223,6 +457,37 @@ def _msf_search_failed(execution_trace: list) -> bool:
     return False
 
 
+def _roe_forbids_exploitation(get_setting) -> bool:
+    """The engagement allows no exploitation: by category, or by a phase ceiling.
+
+    For the skill builders. Both fields are read directly, never through ROE_ENABLED: that one is
+    derived, and off on a project whose only limit is one of these two."""
+    return ('exploitation' in (get_setting('ROE_FORBIDDEN_CATEGORIES', []) or [])
+            or get_setting('ROE_MAX_SEVERITY_PHASE', 'post_exploitation') == 'informational')
+
+
+#: The CONNECT part asks each port once. The setting may name any number of them, the part takes this many.
+_SSRF_CONNECT_MAX_PORTS = 12
+
+
+def _ssrf_connect_ports(setting) -> str:
+    """The ports of SSRF_PORT_SCAN_PORTS for a loop in a shell. Whole numbers only: the setting is free text."""
+    ports = []
+    for word in str(setting or '').split(','):
+        word = word.strip()
+        if word.isascii() and word.isdigit() and len(word) <= 5 and 1 <= int(word) <= 65535 and word not in ports:
+            ports.append(word)
+    return ' '.join(ports[:_SSRF_CONNECT_MAX_PORTS])
+
+
+def _crypto_pause(get_setting) -> str:
+    """Seconds between two requests of the timing series: ten a second at most, slower when the engagement says so.
+
+    Rounded up, so that the series is never faster than ROE_GLOBAL_MAX_RPS."""
+    per_second = int(get_setting('ROE_GLOBAL_MAX_RPS', 0) or 0)
+    return f"{max(0.1, math.ceil(100 / per_second) / 100) if per_second > 0 else 0.1:g}"
+
+
 def build_builtin_skill_workflow(
     attack_path_type: str,
     allowed_tools,
@@ -276,6 +541,23 @@ def _build_builtin_skill_workflow_parts(
             )))
         parts.append(_seam.resolve_skill_part(
             "brute_force_credential_guess", "wordlist_guidance", HYDRA_WORDLIST_GUIDANCE))
+        parts.append(_seam.resolve_skill_part(
+            "brute_force_credential_guess", "default_credentials", BRUTE_FORCE_DEFAULT_CREDENTIALS))
+        if ("execute_curl" in allowed_tools
+                and not get_setting('STEALTH_MODE', False)
+                and not _roe_forbids_exploitation(get_setting)
+                and 'brute_force' not in (get_setting('ROE_FORBIDDEN_CATEGORIES', []) or [])):
+            parts.append(_seam.resolve_skill_part(
+                "brute_force_credential_guess", "default_credentials_check",
+                BRUTE_FORCE_DEFAULT_CREDENTIALS_CHECK))
+        else:
+            parts.append(_seam.resolve_skill_part(
+                "brute_force_credential_guess", "default_credentials_off",
+                BRUTE_FORCE_DEFAULT_CREDENTIALS_OFF))
+        if "account_takeover" in enabled_builtins and "execute_curl" in allowed_tools:
+            parts.append(_seam.resolve_skill_part(
+                "brute_force_credential_guess", "account_takeover_pointer",
+                BRUTE_FORCE_ACCOUNT_TAKEOVER_POINTER))
         return parts
     elif (attack_path_type == "phishing_social_engineering"
             and "phishing_social_engineering" in enabled_builtins
@@ -300,12 +582,14 @@ def _build_builtin_skill_workflow_parts(
             "\n## ASSESSMENT ONLY MODE (ACTIVE)\n"
             "You are in ASSESSMENT-ONLY mode. Do NOT execute any DoS attack.\n"
             "Only research and report whether the target is VULNERABLE to DoS:\n"
-            "- Run nmap DoS scripts appropriate to the OPEN services (`--script dos`; add\n"
-            "  service-specific checks like `rdp-ms12-020` ONLY when that service, e.g. RDP/3389, is actually present)\n"
-            "- Run nuclei -tags dos\n"
+            "- Never run `nmap --script dos` or `nuclei -tags dos`: they hold the attacks themselves\n"
+            "- One safe check, on a web server: nmap `--script http-slowloris-check`\n"
+            "- The MEASURING sections of this prompt are allowed in this mode, unless one says OFF\n"
             "- Research known DoS CVEs for detected service versions\n"
             '- Report findings with action="complete"\n'
         ) if assessment_only else ""
+        # In front: a measuring task must not start the attack workflow below.
+        parts.append(_seam.resolve_skill_part("denial_of_service", "measure_first", DOS_MEASURE_FIRST))
         parts.append(_seam.resolve_skill_part(
             "denial_of_service", "tools", DOS_TOOLS,
             {**dos_settings, "dos_assessment_only_block": dos_assessment_block}))
@@ -313,6 +597,24 @@ def _build_builtin_skill_workflow_parts(
             "denial_of_service", "vector_selection", DOS_VECTOR_SELECTION, dict(dos_settings)))
         parts.append(_seam.resolve_skill_part(
             "denial_of_service", "verification_guide", DOS_VERIFICATION_GUIDE))
+        # ROE_ALLOW_DOS is read here: the gate of this branch counts it only when ROE_ENABLED is on.
+        dos_measuring = (get_setting('ROE_ALLOW_DOS', False)
+                         and not get_setting('STEALTH_MODE', False)
+                         and not _roe_forbids_exploitation(get_setting)
+                         and 'dos' not in (get_setting('ROE_FORBIDDEN_CATEGORIES', []) or []))
+        if not dos_measuring:
+            parts.append(_seam.resolve_skill_part("denial_of_service", "measuring_off", DOS_MEASURING_OFF))
+            return parts
+        if "execute_code" in allowed_tools:
+            parts.append(_seam.resolve_skill_part(
+                "denial_of_service", "algorithmic_complexity", DOS_ALGORITHMIC_COMPLEXITY))
+        parts.append(_seam.resolve_skill_part("denial_of_service", "malformed_input", DOS_MALFORMED_INPUT))
+        if get_setting('DOS_MESSAGE_AMPLIFICATION_ENABLED', False):
+            parts.append(_seam.resolve_skill_part(
+                "denial_of_service", "message_amplification", DOS_MESSAGE_AMPLIFICATION))
+        else:
+            parts.append(_seam.resolve_skill_part(
+                "denial_of_service", "message_amplification_off", DOS_MESSAGE_AMPLIFICATION_OFF))
         return parts
     elif (attack_path_type == "sql_injection"
             and "sql_injection" in enabled_builtins
@@ -326,6 +628,18 @@ def _build_builtin_skill_workflow_parts(
         parts.append(_seam.resolve_skill_part("sql_injection", "oob_workflow", SQLI_OOB_WORKFLOW))
         parts.append(_seam.resolve_skill_part(
             "sql_injection", "payload_reference", SQLI_PAYLOAD_REFERENCE))
+        # orm_nosql_injection renders nothing where execute_curl is not allowed.
+        if "orm_nosql_injection" in enabled_builtins and "execute_curl" in allowed_tools:
+            parts.append(_seam.resolve_skill_part(
+                "sql_injection", "orm_nosql_pointer", SQLI_ORM_NOSQL_POINTER))
+        if get_setting('INJECTION_POINT_SCAN_ENABLED', False):
+            parts.append(_seam.resolve_skill_part(
+                "sql_injection", "injection_point_leads", SQLI_INJECTION_POINT_LEADS))
+        return parts
+    elif (attack_path_type == "orm_nosql_injection"
+            and "orm_nosql_injection" in enabled_builtins
+            and "execute_curl" in allowed_tools):
+        parts.extend(build_orm_nosql_parts(get_setting, allowed_tools))
         return parts
     elif (attack_path_type == "xss"
             and "xss" in enabled_builtins
@@ -338,7 +652,23 @@ def _build_builtin_skill_workflow_parts(
         parts.append(_seam.resolve_skill_part("xss", "tools", XSS_TOOLS, xss_settings))
         if xss_settings['xss_blind_callback_enabled'] and "kali_shell" in allowed_tools:
             parts.append(_seam.resolve_skill_part("xss", "blind_workflow", XSS_BLIND_WORKFLOW))
+        # Read the engagement's limits here, never through ROE_ENABLED: a project may have only one of them.
+        xss_browser = ("execute_playwright" in allowed_tools
+                       and not _roe_forbids_exploitation(get_setting)
+                       and not get_setting('STEALTH_MODE', False))
+        if xss_browser:
+            parts.append(_seam.resolve_skill_part("xss", "browser_proof", XSS_BROWSER_PROOF))
         parts.append(_seam.resolve_skill_part("xss", "payload_reference", XSS_PAYLOAD_REFERENCE))
+        if xss_browser:
+            # Behind the table of payload_reference: it corrects rows of that table.
+            if xss_settings['xss_csp_bypass_enabled']:
+                parts.append(_seam.resolve_skill_part("xss", "csp_bypass_extra", XSS_CSP_BYPASS_EXTRA))
+            parts.append(_seam.resolve_skill_part("xss", "mxss_sanitizer", XSS_MXSS_SANITIZER))
+            parts.append(_seam.resolve_skill_part("xss", "csti", XSS_CSTI))
+            parts.append(_seam.resolve_skill_part("xss", "delivery_chains", XSS_DELIVERY_CHAINS))
+        # client_side_dom renders nothing where one of its two tools is not allowed.
+        if "client_side_dom" in enabled_builtins and {"execute_playwright", "execute_code"} <= set(allowed_tools):
+            parts.append(_seam.resolve_skill_part("xss", "client_side_pointer", XSS_CLIENT_SIDE_POINTER))
         return parts
     elif (attack_path_type == "ssrf"
             and "ssrf" in enabled_builtins
@@ -348,6 +678,9 @@ def _build_builtin_skill_workflow_parts(
         ssrf_gopher_enabled = get_setting('SSRF_GOPHER_ENABLED', True)
         ssrf_rebind_enabled = get_setting('SSRF_DNS_REBINDING_ENABLED', True)
         ssrf_payref_enabled = get_setting('SSRF_PAYLOAD_REFERENCE_ENABLED', True)
+        # Read the engagement's limits here, never through ROE_ENABLED: a project may have only one of them.
+        ssrf_edges = (not _roe_forbids_exploitation(get_setting)
+                      and not get_setting('STEALTH_MODE', False))
 
         # Build cloud section: filter SSRF_CLOUD_PROVIDER_BLOCKS by enabled
         # providers if cloud-metadata is on, else inject the disabled stub.
@@ -393,10 +726,30 @@ def _build_builtin_skill_workflow_parts(
             parts.append(_seam.resolve_skill_part("ssrf", "oob_workflow", SSRF_OOB_WORKFLOW))
         if ssrf_gopher_enabled:
             parts.append(_seam.resolve_skill_part("ssrf", "gopher_chains", SSRF_GOPHER_CHAINS))
+            if ssrf_edges:
+                parts.append(_seam.resolve_skill_part("ssrf", "protocol_edges", SSRF_PROTOCOL_EDGES))
         if ssrf_rebind_enabled:
             parts.append(_seam.resolve_skill_part("ssrf", "dns_rebinding", SSRF_DNS_REBINDING))
         if ssrf_payref_enabled:
             parts.append(_seam.resolve_skill_part("ssrf", "payload_reference", SSRF_PAYLOAD_REFERENCE))
+        if ssrf_edges:
+            parts.append(_seam.resolve_skill_part("ssrf", "redirect_loop", SSRF_REDIRECT_LOOP))
+            if ssrf_oob_enabled and "execute_code" in allowed_tools:
+                parts.append(_seam.resolve_skill_part("ssrf", "redirect_own_server", SSRF_REDIRECT_OWN_SERVER))
+            # No RoE field says "no scans": an engagement that forbids a port scanner means it.
+            scans_forbidden = {"execute_nmap", "execute_naabu"} & set(get_setting('ROE_FORBIDDEN_TOOLS', []) or [])
+            connect_ports = _ssrf_connect_ports(ssrf_settings['ssrf_port_scan_ports'])
+            if connect_ports and not scans_forbidden and "kali_shell" in allowed_tools:
+                parts.append(_seam.resolve_skill_part(
+                    "ssrf", "h2_connect", SSRF_H2_CONNECT, {'ssrf_connect_ports': connect_ports}))
+            parts.append(_seam.resolve_skill_part("ssrf", "edge_proof", SSRF_EDGE_PROOF))
+        # cloud_iam renders nothing where execute_code is not allowed.
+        if ("cloud_iam" in enabled_builtins and "execute_code" in allowed_tools
+                and any(SSRF_CLOUD_PROVIDER_BLOCKS[p] in ssrf_cloud_section for p in ("aws", "gcp", "azure"))):
+            parts.append(_seam.resolve_skill_part("ssrf", "cloud_iam_pointer", SSRF_CLOUD_IAM_POINTER))
+        if get_setting('INJECTION_POINT_SCAN_ENABLED', False):
+            parts.append(_seam.resolve_skill_part(
+                "ssrf", "injection_point_leads", SSRF_INJECTION_POINT_LEADS))
         return parts
     elif (attack_path_type == "path_traversal"
             and "path_traversal" in enabled_builtins
@@ -420,6 +773,15 @@ def _build_builtin_skill_workflow_parts(
                 "path_traversal", "safe_values", PATH_TRAVERSAL_SAFE_VALUES))
         parts.append(_seam.resolve_skill_part(
             "path_traversal", "safe_state", PATH_TRAVERSAL_SAFE_STATE))
+        # Before the payload lists: these functions lose the file before they answer. A random name can empty a
+        # folder too, so without the switch nothing at all goes there.
+        parts.append(_seam.resolve_skill_part("path_traversal", "file_delete", PATH_TRAVERSAL_FILE_DELETE))
+        if (get_setting('PATH_TRAVERSAL_FILE_DELETE_ENABLED', False) and not _roe_forbids_exploitation(get_setting)
+                and not get_setting('STEALTH_MODE', False)):
+            parts.append(_seam.resolve_skill_part(
+                "path_traversal", "file_delete_proof", PATH_TRAVERSAL_FILE_DELETE_PROOF))
+        else:
+            parts.append(_seam.resolve_skill_part("path_traversal", "file_delete_off", PATH_TRAVERSAL_FILE_DELETE_OFF))
         if pt_php_enabled:
             parts.append(_seam.resolve_skill_part(
                 "path_traversal", "php_wrappers", PATH_TRAVERSAL_PHP_WRAPPERS))
@@ -456,6 +818,11 @@ def _build_builtin_skill_workflow_parts(
             and "kali_shell" in allowed_tools):
         parts.extend(build_deserialization_parts(get_setting))
         return parts
+    elif (attack_path_type == "template_injection"
+            and "template_injection" in enabled_builtins
+            and "execute_curl" in allowed_tools):
+        parts.extend(build_template_injection_parts(get_setting, allowed_tools))
+        return parts
     elif (attack_path_type == "rce"
             and "rce" in enabled_builtins
             and "kali_shell" in allowed_tools):
@@ -469,13 +836,33 @@ def _build_builtin_skill_workflow_parts(
             'rce_aggressive_payloads': rce_aggressive,
             'rce_aggressive_block': rce_aggressive_block,
         }
+        # template_injection owns templates and expression languages; a project that runs rce
+        # without it keeps the whole class here. That skill renders nothing where execute_curl is
+        # not allowed (its own branch above): then the class stays here as well.
+        rce_owns_templates = ("template_injection" not in enabled_builtins
+                              or "execute_curl" not in allowed_tools)
         parts.append(_seam.resolve_skill_part("rce", "tools", RCE_TOOLS, rce_settings))
+        if rce_owns_templates:
+            parts.append(_seam.resolve_skill_part("rce", "ssti_el", RCE_SSTI_EL))
+        else:
+            parts.append(_seam.resolve_skill_part("rce", "ssti_el_pointer", RCE_SSTI_EL_POINTER))
         if rce_oob_enabled:
             parts.append(_seam.resolve_skill_part("rce", "oob_workflow", RCE_OOB_WORKFLOW))
+            if rce_owns_templates:
+                parts.append(_seam.resolve_skill_part("rce", "ssti_el_oob", RCE_SSTI_EL_OOB))
         if rce_deser_enabled:
             parts.append(_seam.resolve_skill_part(
                 "rce", "deserialization_workflow", RCE_DESERIALIZATION_WORKFLOW))
         parts.append(_seam.resolve_skill_part("rce", "payload_reference", RCE_PAYLOAD_REFERENCE))
+        if rce_owns_templates:
+            parts.append(_seam.resolve_skill_part("rce", "ssti_el_reference", RCE_SSTI_EL_REFERENCE))
+        # Up to 14 requests on a field: not in stealth mode. The payload reference says what to do without them.
+        if not _roe_forbids_exploitation(get_setting) and not get_setting('STEALTH_MODE', False):
+            parts.append(_seam.resolve_skill_part("rce", "argument_injection", RCE_ARGUMENT_INJECTION))
+            if rce_aggressive:
+                parts.append(_seam.resolve_skill_part(
+                    "rce", "argument_injection_command", RCE_ARGUMENT_INJECTION_COMMAND))
+            parts.append(_seam.resolve_skill_part("rce", "soap_client_proxy", RCE_SOAP_CLIENT_PROXY))
         if get_setting('ROUTE_EXPOSURE_ENABLED', False):
             hd_ok = (get_setting('RCE_HEAPDUMP_ANALYSIS_ENABLED', False)
                      and get_setting('ROE_ALLOW_DATA_EXFILTRATION', False)
@@ -486,6 +873,8 @@ def _build_builtin_skill_workflow_parts(
                 {"heapdump_analysis": "ENABLED" if hd_ok else "DISABLED"}))
             if hd_ok:
                 parts.append(_seam.resolve_skill_part("rce", "heapdump_analysis", RCE_HEAPDUMP_ANALYSIS))
+        if get_setting('INJECTION_POINT_SCAN_ENABLED', False):
+            parts.append(_seam.resolve_skill_part("rce", "injection_point_leads", RCE_INJECTION_POINT_LEADS))
         return parts
     elif ("cve_exploit" == attack_path_type
             and "cve_exploit" in enabled_builtins
@@ -505,6 +894,26 @@ def _build_builtin_skill_workflow_parts(
                 parts.append(_seam.resolve_skill_part(
                     "cve_exploit", "no_module_fallback_stateless", NO_MODULE_FALLBACK_STATELESS))
         return parts
+    elif (attack_path_type == "supply_chain_cicd"
+            and "supply_chain_cicd" in enabled_builtins
+            and "kali_shell" in allowed_tools):
+        parts.extend(build_supply_chain_cicd_parts(get_setting, allowed_tools))
+        return parts
+    elif (attack_path_type == "race_condition"
+            and "race_condition" in enabled_builtins
+            and "execute_code" in allowed_tools):
+        parts.extend(build_race_condition_parts(get_setting, allowed_tools))
+        return parts
+    elif (attack_path_type == "business_logic"
+            and "business_logic" in enabled_builtins
+            and "execute_curl" in allowed_tools):
+        parts.extend(build_business_logic_parts(get_setting, allowed_tools))
+        return parts
+    elif (attack_path_type == "api_protocol_attacks"
+            and "api_protocol_attacks" in enabled_builtins
+            and "execute_curl" in allowed_tools):
+        parts.extend(build_api_protocol_parts(get_setting, allowed_tools))
+        return parts
     elif (attack_path_type == "access_control"
             and "access_control" in enabled_builtins
             and "execute_curl" in allowed_tools):
@@ -514,12 +923,77 @@ def _build_builtin_skill_workflow_parts(
                 "access_control", "safe_values", ACCESS_CONTROL_SAFE_VALUES))
         parts.append(_seam.resolve_skill_part(
             "access_control", "safe_state", ACCESS_CONTROL_SAFE_STATE))
+        # They end an access and send broken tokens: exploitation, and never in stealth mode.
+        if not _roe_forbids_exploitation(get_setting) and not get_setting('STEALTH_MODE', False):
+            parts.append(_seam.resolve_skill_part("access_control", "lifecycle_sweep", ACCESS_CONTROL_LIFECYCLE))
+            parts.append(_seam.resolve_skill_part("access_control", "fail_open", ACCESS_CONTROL_FAIL_OPEN))
+            parts.append(_seam.resolve_skill_part("access_control", "step_record", ACCESS_CONTROL_STEP_RECORD))
+        if "orm_nosql_injection" in enabled_builtins:
+            parts.append(_seam.resolve_skill_part(
+                "access_control", "orm_nosql_pointer", ACCESS_CONTROL_ORM_NOSQL_POINTER))
+        if "federated_identity" in enabled_builtins:
+            parts.append(_seam.resolve_skill_part(
+                "access_control", "federated_pointer", ACCESS_CONTROL_FEDERATED_POINTER))
+        if "account_takeover" in enabled_builtins:
+            parts.append(_seam.resolve_skill_part(
+                "access_control", "account_takeover_pointer", ACCESS_CONTROL_ACCOUNT_TAKEOVER_POINTER))
+        if "business_logic" in enabled_builtins:
+            parts.append(_seam.resolve_skill_part(
+                "access_control", "business_logic_pointer", ACCESS_CONTROL_BUSINESS_LOGIC_POINTER))
+        # race_condition renders nothing in stealth mode or where execute_code is not allowed.
+        if ("race_condition" in enabled_builtins and "execute_code" in allowed_tools
+                and not get_setting('STEALTH_MODE', False)):
+            parts.append(_seam.resolve_skill_part("access_control", "race_pointer", ACCESS_CONTROL_RACE_POINTER))
+        if "api_protocol_attacks" in enabled_builtins:
+            parts.append(_seam.resolve_skill_part(
+                "access_control", "api_protocol_pointer", ACCESS_CONTROL_API_PROTOCOL_POINTER))
+        # parser_differential renders nothing where execute_code is not allowed.
+        if "parser_differential" in enabled_builtins and "execute_code" in allowed_tools:
+            parts.append(_seam.resolve_skill_part(
+                "access_control", "parser_differential_pointer", ACCESS_CONTROL_PARSER_DIFFERENTIAL_POINTER))
         if get_setting('ROUTE_EXPOSURE_ENABLED', False):
             parts.append(_seam.resolve_skill_part(
                 "access_control", "route_exposure_leads", ACCESS_CONTROL_ROUTE_EXPOSURE_LEADS))
             parts.append(_seam.resolve_skill_part(
                 "access_control", "route_exposure_browser_leads",
                 ACCESS_CONTROL_ROUTE_EXPOSURE_BROWSER_LEADS))
+        return parts
+    elif (attack_path_type == "federated_identity"
+            and "federated_identity" in enabled_builtins
+            and "execute_curl" in allowed_tools):
+        parts.extend(build_federated_identity_parts(get_setting, allowed_tools, enabled_builtins))
+        return parts
+    elif (attack_path_type == "account_takeover"
+            and "account_takeover" in enabled_builtins
+            and "execute_curl" in allowed_tools):
+        parts.extend(build_account_takeover_parts(get_setting, allowed_tools, enabled_builtins))
+        return parts
+    elif (attack_path_type == "web_cache_poisoning"
+            and "web_cache_poisoning" in enabled_builtins
+            and "execute_code" in allowed_tools):
+        parts.extend(build_web_cache_parts(get_setting, allowed_tools))
+        return parts
+    elif (attack_path_type == "cloud_iam"
+            and "cloud_iam" in enabled_builtins
+            and "execute_code" in allowed_tools):
+        parts.extend(build_cloud_iam_parts(get_setting, allowed_tools))
+        return parts
+    elif (attack_path_type == "parser_differential"
+            and "parser_differential" in enabled_builtins
+            and "execute_code" in allowed_tools):
+        parts.extend(build_parser_differential_parts(get_setting, allowed_tools))
+        return parts
+    elif (attack_path_type == "client_side_dom"
+            and "client_side_dom" in enabled_builtins
+            and "execute_playwright" in allowed_tools
+            and "execute_code" in allowed_tools):
+        parts.extend(build_client_side_parts(get_setting, allowed_tools))
+        return parts
+    elif (attack_path_type == "cross_origin_attacks"
+            and "cross_origin_attacks" in enabled_builtins
+            and "execute_playwright" in allowed_tools
+            and "execute_code" in allowed_tools):
+        parts.extend(build_cross_origin_parts(get_setting, allowed_tools))
         return parts
     elif (attack_path_type == "http_request_smuggling"
             and "http_request_smuggling" in enabled_builtins
@@ -549,6 +1023,9 @@ def _build_builtin_skill_workflow_parts(
                 and get_setting('CAPTURE_PROXY_ENABLED', True) is False):
             parts.append(_seam.resolve_skill_part(
                 "http_request_smuggling", "client_side_step", HTTP_SMUGGLING_CLIENT_SIDE_STEP))
+        if "web_cache_poisoning" in enabled_builtins:
+            parts.append(_seam.resolve_skill_part(
+                "http_request_smuggling", "web_cache_pointer", HTTP_SMUGGLING_WEB_CACHE_POINTER))
         return parts
     elif (attack_path_type == "xxe"
             and "xxe" in enabled_builtins
@@ -559,6 +1036,35 @@ def _build_builtin_skill_workflow_parts(
             and "crypto_attack" in enabled_builtins
             and "execute_code" in allowed_tools):
         parts.append(_seam.resolve_skill_part("crypto_attack", "tools", CRYPTO_ATTACK_TOOLS))
+        if "federated_identity" in enabled_builtins and "execute_curl" in allowed_tools:
+            parts.append(_seam.resolve_skill_part(
+                "crypto_attack", "federated_pointer", CRYPTO_ATTACK_FEDERATED_POINTER))
+        if "account_takeover" in enabled_builtins and "execute_curl" in allowed_tools:
+            parts.append(_seam.resolve_skill_part(
+                "crypto_attack", "account_takeover_pointer", CRYPTO_ATTACK_ACCOUNT_TAKEOVER_POINTER))
+        # Read the engagement's limits here, never through ROE_ENABLED: a project may have only one of them.
+        crypto_tests = (not _roe_forbids_exploitation(get_setting)
+                        and not get_setting('STEALTH_MODE', False))
+        crypto_forbidden = set(get_setting('ROE_FORBIDDEN_CATEGORIES', []) or [])
+        if crypto_tests:
+            parts.append(_seam.resolve_skill_part("crypto_attack", "authenticity_tamper", CRYPTO_ATTACK_AUTHENTICITY))
+            parts.append(_seam.resolve_skill_part("crypto_attack", "key_reuse", CRYPTO_ATTACK_KEY_REUSE))
+            parts.append(_seam.resolve_skill_part("crypto_attack", "spec_gaps", CRYPTO_ATTACK_SPEC_GAPS))
+        parts.append(_seam.resolve_skill_part("crypto_attack", "hash_policy", CRYPTO_ATTACK_HASH_POLICY))
+        if (crypto_tests and "kali_shell" in allowed_tools and "brute_force" not in crypto_forbidden
+                and get_setting('ROE_SENSITIVE_DATA_HANDLING', 'no_access') in ('limited_collection', 'full_access')):
+            parts.append(_seam.resolve_skill_part("crypto_attack", "hash_sample", CRYPTO_ATTACK_HASH_SAMPLE))
+        if crypto_tests and not crypto_forbidden & {"brute_force", "dos"}:
+            parts.append(_seam.resolve_skill_part(
+                "crypto_attack", "timing_compare", CRYPTO_ATTACK_TIMING_COMPARE,
+                {'crypto_pause': _crypto_pause(get_setting)}))
+        if crypto_tests:
+            parts.append(_seam.resolve_skill_part("crypto_attack", "crypto_record", CRYPTO_ATTACK_RECORD))
+        return parts
+    elif (attack_path_type == "llm_application_attack"
+            and "llm_application_attack" in enabled_builtins
+            and "execute_code" in allowed_tools):
+        parts.extend(build_llm_application_parts(get_setting, allowed_tools))
         return parts
     return parts
 
@@ -806,6 +1312,8 @@ __all__ = [
     "build_tool_availability_table",
     "build_informational_tool_descriptions",
     "build_compact_tool_list",
+    "FOCUSED_SKILLS",
+    "build_focus_rules",
     "build_informational_guidance",
     "build_attack_path_behavior",
     "build_tool_args_section",
@@ -833,9 +1341,20 @@ __all__ = [
     "CVE_PAYLOAD_GUIDANCE_STATELESS",
     "NO_MODULE_FALLBACK_STATEFULL",
     "NO_MODULE_FALLBACK_STATELESS",
+    # CI/CD and supply chain
+    "SUPPLY_CHAIN_TOOLS",
+    "SUPPLY_CHAIN_REPOSITORY",
+    "SUPPLY_CHAIN_PROOF",
+    "SUPPLY_CHAIN_WORKFLOW_READER",
+    "SUPPLY_CHAIN_LIVE_CHECK",
+    "SUPPLY_CHAIN_REFERENCE",
+    "build_supply_chain_cicd_parts",
     # Hydra brute force
     "HYDRA_BRUTE_FORCE_TOOLS",
     "HYDRA_WORDLIST_GUIDANCE",
+    "BRUTE_FORCE_DEFAULT_CREDENTIALS",
+    "BRUTE_FORCE_DEFAULT_CREDENTIALS_CHECK",
+    "BRUTE_FORCE_DEFAULT_CREDENTIALS_OFF",
     # Phishing / Social Engineering
     "PHISHING_SOCIAL_ENGINEERING_TOOLS",
     "PHISHING_PAYLOAD_FORMAT_GUIDANCE",
@@ -843,20 +1362,38 @@ __all__ = [
     "DOS_TOOLS",
     "DOS_VECTOR_SELECTION",
     "DOS_VERIFICATION_GUIDE",
+    "DOS_MEASURE_FIRST",
+    "DOS_ALGORITHMIC_COMPLEXITY",
+    "DOS_MALFORMED_INPUT",
+    "DOS_MESSAGE_AMPLIFICATION",
+    "DOS_MESSAGE_AMPLIFICATION_OFF",
+    "DOS_MEASURING_OFF",
     # SQL Injection
     "SQLI_TOOLS",
     "SQLI_OOB_WORKFLOW",
     "SQLI_PAYLOAD_REFERENCE",
+    "SQLI_INJECTION_POINT_LEADS",
     # XSS
     "XSS_TOOLS",
     "XSS_BLIND_WORKFLOW",
     "XSS_PAYLOAD_REFERENCE",
+    "XSS_BROWSER_PROOF",
+    "XSS_CSP_BYPASS_EXTRA",
+    "XSS_MXSS_SANITIZER",
+    "XSS_CSTI",
+    "XSS_DELIVERY_CHAINS",
     # SSRF
     "SSRF_TOOLS",
     "SSRF_OOB_WORKFLOW",
     "SSRF_GOPHER_CHAINS",
     "SSRF_DNS_REBINDING",
     "SSRF_PAYLOAD_REFERENCE",
+    "SSRF_PROTOCOL_EDGES",
+    "SSRF_REDIRECT_LOOP",
+    "SSRF_REDIRECT_OWN_SERVER",
+    "SSRF_H2_CONNECT",
+    "SSRF_EDGE_PROOF",
+    "SSRF_INJECTION_POINT_LEADS",
     "SSRF_CLOUD_PROVIDER_BLOCKS",
     "SSRF_CLOUD_DISABLED_STUB",
     # RCE
@@ -866,15 +1403,115 @@ __all__ = [
     "RCE_OOB_WORKFLOW",
     "RCE_DESERIALIZATION_WORKFLOW",
     "RCE_PAYLOAD_REFERENCE",
+    "RCE_SSTI_EL",
+    "RCE_SSTI_EL_POINTER",
+    "RCE_SSTI_EL_OOB",
+    "RCE_SSTI_EL_REFERENCE",
+    "RCE_ARGUMENT_INJECTION",
+    "RCE_ARGUMENT_INJECTION_COMMAND",
+    "RCE_SOAP_CLIENT_PROXY",
     "RCE_ROUTE_EXPOSURE_CONSOLES",
     "RCE_HEAPDUMP_ANALYSIS",
+    "RCE_INJECTION_POINT_LEADS",
     # Insecure Deserialization
     "DESERIALIZATION_TOOLS",
     "DESERIALIZATION_OOB_WORKFLOW",
     "DESERIALIZATION_PAYLOAD_REFERENCE",
     "build_deserialization_parts",
+    # Template and expression injection
+    "TEMPLATE_INJECTION_TOOLS",
+    "TEMPLATE_INJECTION_RECON_LEADS",
+    "TEMPLATE_INJECTION_FIND_SURFACE",
+    "TEMPLATE_INJECTION_ORACLES",
+    "TEMPLATE_INJECTION_ENGINE_REFERENCE",
+    "TEMPLATE_INJECTION_SCANNERS",
+    "TEMPLATE_INJECTION_STORED_SINKS",
+    "TEMPLATE_INJECTION_OOB_WORKFLOW",
+    "TEMPLATE_INJECTION_EXEC_STEP",
+    "TEMPLATE_INJECTION_EXEC_OOB",
+    "TEMPLATE_INJECTION_RECORD",
+    "TEMPLATE_INJECTION_INJECTION_POINT_LEADS",
+    "build_template_injection_parts",
+    # ORM leak and NoSQL operator injection
+    "ORM_NOSQL_TOOLS",
+    "ORM_NOSQL_PROOF",
+    "ORM_NOSQL_REFERENCE",
+    "ORM_NOSQL_SCRIPTED_PROOF",
+    "ORM_NOSQL_EXTRACTION",
+    "ORM_NOSQL_EXTRACTION_LOGIN",
+    "ORM_NOSQL_INJECTION_POINT_LEADS",
+    "ACCESS_CONTROL_ORM_NOSQL_POINTER",
+    "SQLI_ORM_NOSQL_POINTER",
+    "build_orm_nosql_parts",
+    "ORM_NOSQL_SAFE_STATE",
+    "ORM_NOSQL_SAFE_VALUES",
+    # OAuth / OIDC / SAML sign-ins
+    "FEDERATED_TOOLS",
+    "FEDERATED_BROWSER_FLOW",
+    "FEDERATED_REDIRECT_MATRIX",
+    "FEDERATED_BROWSER_CHECKS",
+    "FEDERATED_SAML_WRAPPING",
+    "FEDERATED_TAKEOVER_PROOF",
+    "FEDERATED_ACCOUNT_CHANGES",
+    "FEDERATED_PROOF",
+    "ACCESS_CONTROL_FEDERATED_POINTER",
+    "CRYPTO_ATTACK_FEDERATED_POINTER",
+    "build_federated_identity_parts",
+    # Account takeover: sign-in and recovery flows
+    "ACCOUNT_TAKEOVER_TOOLS",
+    "ACCOUNT_TAKEOVER_FIND_FLOW",
+    "ACCOUNT_TAKEOVER_HELPER",
+    "ACCOUNT_TAKEOVER_FLOW_CHECKS",
+    "ACCOUNT_TAKEOVER_RESET_FLOW",
+    "ACCOUNT_TAKEOVER_CODES",
+    "ACCOUNT_TAKEOVER_CODE_LIMIT",
+    "ACCOUNT_TAKEOVER_PRE_ACCOUNT",
+    "ACCOUNT_TAKEOVER_SECOND_ACCOUNT",
+    "ACCOUNT_TAKEOVER_RECORD",
+    "ACCESS_CONTROL_ACCOUNT_TAKEOVER_POINTER",
+    "CRYPTO_ATTACK_ACCOUNT_TAKEOVER_POINTER",
+    "BRUTE_FORCE_ACCOUNT_TAKEOVER_POINTER",
+    "build_account_takeover_parts",
+    # Race conditions
+    "RACE_CONDITION_TOOLS",
+    "RACE_CONDITION_METHOD",
+    "RACE_CONDITION_PATTERNS",
+    "RACE_CONDITION_BURST",
+    "RACE_CONDITION_BATCH",
+    "RACE_CONDITION_VALUE",
+    "RACE_CONDITION_RECORD",
+    "ACCESS_CONTROL_RACE_POINTER",
+    "build_race_condition_parts",
+    # Business logic and payment abuse
+    "BUSINESS_LOGIC_TOOLS",
+    "BUSINESS_LOGIC_METHOD",
+    "BUSINESS_LOGIC_PATTERNS",
+    "BUSINESS_LOGIC_PAID_FEATURES",
+    "BUSINESS_LOGIC_CART_SCRIPT",
+    "BUSINESS_LOGIC_LIMITS",
+    "BUSINESS_LOGIC_CAPTCHA",
+    "BUSINESS_LOGIC_COMPLETE",
+    "BUSINESS_LOGIC_RECORD",
+    "ACCESS_CONTROL_BUSINESS_LOGIC_POINTER",
+    "build_business_logic_parts",
+    # GraphQL, gRPC and webhooks
+    "API_PROTOCOL_TOOLS",
+    "API_PROTOCOL_PROOF",
+    "API_PROTOCOL_SCHEMA_READER",
+    "API_PROTOCOL_ADMIN",
+    "API_PROTOCOL_MORE_DOORS",
+    "API_PROTOCOL_GRPC",
+    "API_PROTOCOL_WEBHOOKS",
+    "API_PROTOCOL_CHANGES",
+    "ACCESS_CONTROL_API_PROTOCOL_POINTER",
+    "build_api_protocol_parts",
+    "API_PROTOCOL_SAFE_STATE",
+    "API_PROTOCOL_SAFE_VALUES",
     # Path Traversal / LFI / RFI
     "PATH_TRAVERSAL_TOOLS",
+    "PATH_TRAVERSAL_FILE_DELETE",
+    "PATH_TRAVERSAL_FILE_DELETE_OFF",
+    "PATH_TRAVERSAL_FILE_DELETE_PROOF",
     "PATH_TRAVERSAL_PHP_WRAPPERS",
     "PATH_TRAVERSAL_OOB_WORKFLOW",
     "PATH_TRAVERSAL_ARCHIVE_EXTRACTION",
@@ -885,6 +1522,9 @@ __all__ = [
     # Unclassified attack path
     "UNCLASSIFIED_EXPLOIT_TOOLS",
     "ACCESS_CONTROL_TOOLS",
+    "ACCESS_CONTROL_LIFECYCLE",
+    "ACCESS_CONTROL_FAIL_OPEN",
+    "ACCESS_CONTROL_STEP_RECORD",
     "ACCESS_CONTROL_ROUTE_EXPOSURE_LEADS",
     "ACCESS_CONTROL_ROUTE_EXPOSURE_BROWSER_LEADS",
     "ACCESS_CONTROL_SAFE_VALUES",
@@ -897,9 +1537,82 @@ __all__ = [
     "HTTP_SMUGGLING_MUTATION_FUZZING_STEP",
     "HTTP_SMUGGLING_H2_STEP",
     "HTTP_SMUGGLING_CLIENT_SIDE_STEP",
+    "HTTP_SMUGGLING_WEB_CACHE_POINTER",
+    # Web cache poisoning and deception
+    "WEB_CACHE_TOOLS",
+    "WEB_CACHE_PROOF",
+    "WEB_CACHE_PROBER",
+    "WEB_CACHE_INNER_STORE",
+    "WEB_CACHE_PRIVATE_PAGE",
+    "WEB_CACHE_REFERENCE",
+    "build_web_cache_parts",
+    "WEB_CACHE_SAFE_STATE",
+    "WEB_CACHE_SAFE_VALUES",
     # XML External Entity (XXE) injection
     "XXE_TOOLS",
     "CRYPTO_ATTACK_TOOLS",
+    "CRYPTO_ATTACK_AUTHENTICITY",
+    "CRYPTO_ATTACK_KEY_REUSE",
+    "CRYPTO_ATTACK_SPEC_GAPS",
+    "CRYPTO_ATTACK_HASH_POLICY",
+    "CRYPTO_ATTACK_HASH_SAMPLE",
+    "CRYPTO_ATTACK_TIMING_COMPARE",
+    "CRYPTO_ATTACK_RECORD",
+    # AI feature of the target
+    "LLM_APP_TOOLS",
+    "LLM_APP_PROOF",
+    "LLM_APP_CONVERSATION",
+    "LLM_APP_CLASSES",
+    "LLM_APP_RENDERED",
+    "LLM_APP_CHANGES",
+    "build_llm_application_parts",
+    "LLM_APP_SAFE_STATE",
+    "LLM_APP_SAFE_VALUES",
+    # Cloud IAM
+    "CLOUD_IAM_TOOLS",
+    "CLOUD_IAM_PROOF",
+    "CLOUD_IAM_READER",
+    "CLOUD_IAM_OBJECT",
+    "SSRF_CLOUD_IAM_POINTER",
+    "build_cloud_iam_parts",
+    # Parser Differentials
+    "PARSER_DIFFERENTIAL_TOOLS",
+    "PARSER_DIFFERENTIAL_PROOF",
+    "PARSER_DIFFERENTIAL_READER",
+    "PARSER_DIFFERENTIAL_LETTERS",
+    "PARSER_DIFFERENTIAL_MORE_FORMS",
+    "PARSER_DIFFERENTIAL_ACCOUNTS",
+    "PARSER_DIFFERENTIAL_REFERENCE",
+    "ACCESS_CONTROL_PARSER_DIFFERENTIAL_POINTER",
+    "build_parser_differential_parts",
+    "PARSER_DIFFERENTIAL_SAFE_STATE",
+    "PARSER_DIFFERENTIAL_SAFE_VALUES",
+    # Client-Side DOM Attacks
+    "CLIENT_SIDE_TOOLS",
+    "CLIENT_SIDE_PROOF",
+    "CLIENT_SIDE_SCRIPT",
+    "CLIENT_SIDE_ANSWER_SOURCE",
+    "CLIENT_SIDE_PAGE_STATE",
+    "CLIENT_SIDE_REFERENCE",
+    "XSS_CLIENT_SIDE_POINTER",
+    "build_client_side_parts",
+    "CLIENT_SIDE_SAFE_STATE",
+    "CLIENT_SIDE_SAFE_VALUES",
+    # Cross-Origin Attacks
+    "CROSS_ORIGIN_TOOLS",
+    "CROSS_ORIGIN_PROOF",
+    "CROSS_ORIGIN_KIT",
+    "CROSS_ORIGIN_SIGN_IN",
+    "CROSS_ORIGIN_FORM_LOOK",
+    "CROSS_ORIGIN_FORM_CHANGE",
+    "CROSS_ORIGIN_SOCKET",
+    "CROSS_ORIGIN_MARKUP",
+    "CROSS_ORIGIN_LEAKS",
+    "CROSS_ORIGIN_TIMING",
+    "CROSS_ORIGIN_LEADS",
+    "build_cross_origin_parts",
+    "CROSS_ORIGIN_SAFE_STATE",
+    "CROSS_ORIGIN_SAFE_VALUES",
     # Post-exploitation
     "POST_EXPLOITATION_TOOLS_STATEFULL",
     "POST_EXPLOITATION_TOOLS_STATELESS",

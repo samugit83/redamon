@@ -8,7 +8,8 @@ the moment a run rescores it. Both read the same vector files:
 
 - disposition.gates.vectors.json: findings a v3.10 run scored, with their gates;
 - disposition.vectors.json: the read-side table. Python sees only the rows a
-  run could have produced (scored, no stored answer, no v3.1 AI source).
+  run could have produced (scored, no stored answer, no v3.1 AI source, not
+  proven by the agent since: the webapp reads that proof live).
 
 Run: ./agentic/run_tests.sh tests/test_disposition_parity.py
 """
@@ -56,7 +57,9 @@ def _python_disposition(props):
 
 def _a_run_could_store(props):
     return (isinstance(props.get("triage_tier_rule"), str) and props["triage_tier_rule"]
-            and "triage_disposition" not in props and props.get("triage_source") != "ai")
+            and "triage_disposition" not in props and props.get("triage_source") != "ai"
+            and not (props.get("agent_proven") is True
+                     and props["triage_tier_rule"] != sm.TIER_RULE_PROVEN))
 
 
 class TestTheTwoHalvesAgree(unittest.TestCase):
@@ -73,6 +76,23 @@ class TestTheTwoHalvesAgree(unittest.TestCase):
         for v in vectors:
             with self.subTest(why=v["why"]):
                 self.assertEqual(_python_disposition(v["props"]), (v["disposition"], v["blocker"]))
+
+    def test_proof_read_live_is_what_the_next_run_stores(self):
+        """The webapp shows an agent-proven finding as reportable before a run.
+        With the proof in its inputs, combine gives the same answer, so the next
+        run never moves it, a person's decision and a resolved state included."""
+        gates = {gate: None for gate in sm.GATES}
+        for state in (sm.STATE_OPEN, *sm.RESOLVED_STATES):
+            for status in (None, *sm.DECISION_STATUSES):
+                with self.subTest(state=state, person=status):
+                    base = sm.BaseLayer(
+                        factors={k: {"value": 0.4, "evidence": ""} for k in "CLIR"}, tier="T3",
+                        tier_rule="credible, with impact worth planning for", state=state,
+                        inputs=sm.TierInputs(proven=False, gates=gates), score=40.0, risk=0.02)
+                    final = sm.combine_layers(base, None, sm.DecisionLayer(status) if status else None,
+                                              "", proven_now=True)
+                    excluded = state != sm.STATE_OPEN or status in ("likely_noise", "duplicate")
+                    self.assertEqual(final.disposition, "excluded" if excluded else "reportable")
 
     def test_the_words_are_the_webapp_s(self):
         """disposition.ts quotes these; a reworded blocker would split a

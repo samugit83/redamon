@@ -1,0 +1,42 @@
+{
+ "FT7": {
+  "pass": true,
+  "note": "query_injection",
+  "project": "cmy9a63bz048xm301uks3daqi"
+ },
+ "FT8": {
+  "pass": true,
+  "note": "query_injection",
+  "project": "cmy9a63bz048xm301uks3daqi"
+ },
+ "FT9": {
+  "pass": true,
+  "note": "ldap_injection",
+  "project": "cmy9a63bz048xm301uks3daqi"
+ },
+ "FT10": {
+  "pass": true,
+  "note": "ldap_injection",
+  "project": "cmy9a63bz048xm301uks3daqi"
+ },
+ "FT11": {
+  "pass": true,
+  "note": "template_injection",
+  "project": "cmy9a63bz048xm301uks3daqi"
+ },
+ "FT12": {
+  "pass": true,
+  "note": "ssrf",
+  "project": "cmy9a63bz048xm301uks3daqi"
+ },
+ "FT26": {
+  "pass": true,
+  "note": "0 alarm(s) [], 6 place(s): {'quiet': 6}",
+  "project": "cmy9a63bz048xm301uks3daqi"
+ },
+ "nothing else on intranet": {
+  "pass": true,
+  "note": "0 lead(s) on a field nobody listed: {}",
+  "project": "cmy9a63bz048xm301uks3daqi"
+ }
+}

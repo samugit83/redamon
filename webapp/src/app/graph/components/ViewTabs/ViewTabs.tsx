@@ -2,7 +2,7 @@
 
 import { memo, useState, useRef, useEffect, useCallback } from 'react'
 import Link from 'next/link'
-import { CalendarClock, GitCompare, Waypoints, Table2, Terminal, Shield, Search, Download, Loader2, SquareTerminal, Filter, Plus, Trash2, X, ChevronDown, Code, Target, Zap, Flag, Key, Server, Boxes, LockKeyhole, Bug, Network, Mail, ShieldAlert, Package, PackageSearch, History, Layers, Bot, Radiation, Swords, Droplets, DoorOpen, ListOrdered, EyeOff, Puzzle, SlidersHorizontal, ScrollText } from 'lucide-react'
+import { CalendarClock, GitCompare, Waypoints, Table2, Terminal, Shield, Search, Download, Loader2, SquareTerminal, Filter, Plus, Trash2, X, ChevronDown, Code, Target, Zap, Flag, Key, Server, Boxes, LockKeyhole, Bug, Network, Mail, ShieldAlert, Package, PackageSearch, History, Layers, Bot, Radiation, Swords, Droplets, DoorOpen, Syringe, ListOrdered, EyeOff, SlidersHorizontal, ScrollText, Puzzle } from 'lucide-react'
 import { Toggle } from '@/components/ui'
 import { useCan, useRbacFlags } from '@/hooks/useCan'
 import { useProjectAccess } from '@/hooks/useRefusal'
@@ -41,6 +41,7 @@ export type TableViewMode =
   | 'dnsDrift'
   | 'webCachePoison'
   | 'routeExposure'
+  | 'injectionPoints'
   | 'reconDelta'
   | 'scanSchedule'
   | 'triage'
@@ -69,6 +70,7 @@ const TABLE_MODE_LABELS: Record<TableViewMode, string> = {
   dnsDrift: 'DNS Drift',
   webCachePoison: 'Web Cache Poisoning',
   routeExposure: 'Route Exposure',
+  injectionPoints: 'Injection Points',
   reconDelta: 'Recon Delta',
   scanSchedule: 'Scans',
   triage: 'Priority Board',
@@ -501,6 +503,7 @@ export const ViewTabs = memo(function ViewTabs({
                 : mode === 'dnsDrift' ? History
                 : mode === 'webCachePoison' ? Droplets
                 : mode === 'routeExposure' ? DoorOpen
+                : mode === 'injectionPoints' ? Syringe
                 : mode === 'muted' ? EyeOff
                 : Table2
               return <Icon size={14} />
@@ -591,6 +594,13 @@ export const ViewTabs = memo(function ViewTabs({
               >
                 <DoorOpen size={12} /> Route Exposure
                 <UnseenBadge count={unseenCounts?.routeExposure} />
+              </button>
+              <button
+                className={`${styles.tableDropdownItem} ${tableViewMode === 'injectionPoints' ? styles.tableDropdownItemActive : ''}`}
+                onClick={() => { onTableViewModeChange?.('injectionPoints'); setTableMenuOpen(false); onViewChange('table') }}
+              >
+                <Syringe size={12} /> Injection Points
+                <UnseenBadge count={unseenCounts?.injectionPoints} />
               </button>
               <button
                 className={`${styles.tableDropdownItem} ${tableViewMode === 'netInitAccess' ? styles.tableDropdownItemActive : ''}`}

@@ -216,6 +216,54 @@ describe('computeReconDelta', () => {
     expect(computeReconDelta(withoutJev, reformatted).totals.stable).toBe(0)
   })
 
+  test("an injection point scan's clock, counts and Jev notes are no change; its result is", () => {
+    const base = { name: 'brand', position: 'body', endpoint_path: '/search', baseurl: 'https://x.tld',
+                   injection_result: 'quiet' }
+    const run1 = graph([node('1', 'Parameter', { ...base, injection_tested_at: 'monday',
+      injection_jev_error: 'database_error', injection_jev_error_confidence: 81, injection_jev_source: 'jev_classifier' })])
+    const run2 = graph([node('2', 'Parameter', { ...base, injection_tested_at: 'tuesday' })])
+    expect(computeReconDelta(run1, run2).totals).toMatchObject({ changed: 0, stable: 1 })
+    const reacted = graph([node('3', 'Parameter', { ...base, injection_result: 'reacted' })])
+    expect(computeReconDelta(run2, reacted).totals.stable).toBe(0)
+
+    const page = { path: '/contact', method: 'POST', baseurl: 'https://x.tld' }
+    const posts1 = graph([node('4', 'Endpoint', { ...page, injection_posts_sent: 12,
+      injection_posts_first_at: 'a', injection_posts_last_at: 'b' })])
+    const posts2 = graph([node('5', 'Endpoint', { ...page, injection_posts_sent: 40,
+      injection_posts_first_at: 'c', injection_posts_last_at: 'd' })])
+    expect(computeReconDelta(posts1, posts2).totals).toMatchObject({ changed: 0, stable: 1 })
+  })
+
+  test('a lead that gains an engine and a class is one changed finding, not a new one', () => {
+    // The scan names a lead by its family, so the name does not move with the class.
+    const lead = { id: 'injection_point_1', source: 'injection_point_scan', name: 'Possible query injection (SQL, XPath or similar) in field "q" (GET)',
+                   matched_at: 'https://x.tld/find', injection_class: 'query_injection' }
+    const before = graph([node('1', 'Vulnerability', lead)])
+    const after = graph([node('2', 'Vulnerability', { ...lead, injection_class: 'sql_injection', injection_engine: 'mysql' })])
+    const delta = computeReconDelta(before, after)
+    expect(delta.totals).toMatchObject({ added: 0, removed: 0, changed: 1 })
+    expect(delta.changedNodes[0].changes.map(c => c.field).sort()).toEqual(['injection_class', 'injection_engine'])
+  })
+
+  test('the same field, page or header on another page or host is another asset', () => {
+    // These nodes carry `baseurl`, not `url`: without it fields of one name collapse into one,
+    // which hides a change and invents another.
+    const field = (id: string, over: Record<string, unknown>) => node(id, 'Parameter',
+      { name: 'next', position: 'query', baseurl: 'https://x.tld', injection_result: 'quiet', ...over })
+    const before = [field('1', { endpoint_path: '/go' }), field('2', { endpoint_path: '/go/section' }),
+      field('3', { endpoint_path: '/go', baseurl: 'https://y.tld' })]
+    expect(computeReconDelta(graph(before), graph([...before].reverse())).totals).toMatchObject({ changed: 0, stable: 3 })
+    const after = [before[0], field('2', { endpoint_path: '/go/section', injection_result: 'reacted' }), before[2]]
+    const delta = computeReconDelta(graph(before), graph(after))
+    expect(delta.changedNodes.map(n => n.changes)).toEqual([[{ field: 'injection_result', from: 'quiet', to: 'reacted' }]])
+
+    const two = (type: string, props: Record<string, unknown>) => graph(['https://x.tld', 'https://y.tld']
+      .map((baseurl, i) => node(String(i), type, { ...props, baseurl })))
+    for (const g of [two('Endpoint', { path: '/', method: 'GET' }), two('Header', { name: 'server', value: 'x' })]) {
+      expect(computeReconDelta(g, g).totals.stable).toBe(2)
+    }
+  })
+
   test('a hostname recorded on a target IP changes only when its evidence does', () => {
     // Every IP-mode run re-evaluates every recorded name and stamps the time;
     // the same names with the same reasons are no change, a new reason is one.

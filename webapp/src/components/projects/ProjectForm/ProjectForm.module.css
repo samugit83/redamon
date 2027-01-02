@@ -507,6 +507,7 @@
 }
 
 .sectionIcon {
+  flex-shrink: 0;
   transition: transform var(--transition-default);
 }
 

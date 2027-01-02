@@ -1,0 +1,1 @@
+<%- include("head") %><p><%= lead %></p><ul><% for (const s of samples) { %><li><a href="<%= link + encodeURIComponent(s) %>"><%= s %></a></li><% } %></ul><%- include("foot") %>

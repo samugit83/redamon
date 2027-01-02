@@ -1,0 +1,3 @@
+{% extends "layout.html" %}{% set title = post.title %}
+{% block body %}<article><h1>{{ post.title }}</h1><small>{{ post.date }}, {{ post.by }}</small>{% for t in post.text %}<p>{{ t }}</p>{% endfor %}</article>
+<p><a href="/journal">All posts</a></p>{% endblock %}

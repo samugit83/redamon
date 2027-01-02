@@ -335,6 +335,7 @@ _WRITER_SOURCES = {
     'update_graph_from_cache_scan': 'cache_scan',
     'update_graph_from_origin_discovery': 'origin_discovery',
     'update_graph_from_route_exposure': 'route_exposure',
+    'update_graph_from_injection_point_scan': 'injection_point_scan',
     'update_graph_from_urlscan_findings': 'urlscan',
     'update_graph_from_urlscan_takeover': 'urlscan',
     'update_graph_from_shodan': 'shodan',
@@ -390,13 +391,39 @@ def _note_write_errors(update_method_name: str, stats) -> str:
     return failure
 
 
+#: The one scanner whose work ends by itself after a stop, between two requests: what its
+#: tests finished is still written. The tools of the others are killed by the stop.
+_LANDS_AFTER_STOP = "injection_point_scan"
+_landing = None  # a threading.Event while it runs, set once its write is queued
+
+
+def _landing_scanner(fn):
+    """`fn`, queuing its own graph write. Its worker does it because a stop parks the
+    pipeline's thread at the first save (save_recon_file), often before this one ends."""
+    def run(snapshot, settings):
+        global _landing
+        if _shutdown.stop_requested():
+            return fn(snapshot, settings)
+        _landing = threading.Event()
+        try:
+            result = fn(snapshot, settings)
+            merged = dict(snapshot)
+            _merge_isolated_result(merged, _LANDS_AFTER_STOP, result)
+            _graph_update_bg(f"update_graph_from_{_LANDS_AFTER_STOP}", merged, USER_ID, PROJECT_ID)
+            return result
+        finally:
+            _landing.set()
+    return run
+
+
 def _graph_update_bg(update_method_name: str, combined_result: dict,
                      user_id: str, project_id: str):
     """Submit a graph DB update to the background thread.
 
     Takes a deep-copy snapshot of combined_result so the main thread can
-    keep mutating it safely. Once a stop is requested nothing new is queued:
-    the stopper is landing what is already queued within its deadline.
+    keep mutating it safely. Once a stop is requested nothing new is queued,
+    except the write the stopper waits for (_LANDS_AFTER_STOP): the stopper is
+    landing what is already queued within its deadline.
     A graph error never fails the scan; a write of findings that fails, or
     never lands, keeps their sources out of this run's prune (R-20).
     """
@@ -406,7 +433,9 @@ def _graph_update_bg(update_method_name: str, combined_result: dict,
         # The group's writer is already drained: this write would be dropped.
         _note_writer_failed(update_method_name, "not queued, the graph writer was closed")
         return
-    if _shutdown.stop_requested():
+    awaited = (update_method_name == f"update_graph_from_{_LANDS_AFTER_STOP}"
+               and _landing is not None and not _landing.is_set())
+    if _shutdown.stop_requested() and not awaited:
         print(f"[!][graph-db] Stop requested: {update_method_name} not queued")
         return
     snapshot = copy.deepcopy(combined_result)
@@ -471,6 +500,8 @@ def _drain_graph_writes(deadline: float) -> None:
     (time.monotonic). What is still running then is cut by the exit."""
     import time
     from concurrent.futures import wait
+    if _landing is not None:
+        _landing.wait(max(0.0, deadline - time.monotonic()))
     pending = [f for f in list(_graph_futures) if not f.done()]
     if not pending:
         return
@@ -1088,6 +1119,7 @@ _LIVE_URL_PHASE_A = {
     "cache_scan": "WEB_CACHE_POISON_ENABLED",
     "origin_discovery": "ORIGIN_DISCOVERY_ENABLED",
     "route_exposure": "ROUTE_EXPOSURE_ENABLED",
+    "injection_point_scan": "INJECTION_POINT_SCAN_ENABLED",
 }
 
 
@@ -1511,6 +1543,7 @@ def _run_phase_a_fan_out(tools: dict, combined_result: dict, settings: dict,
 
     Each answer is merged as soon as it lands, before its graph update is
     queued, because the update snapshots combined_result at queue time.
+    _LANDS_AFTER_STOP queues its own (_landing_scanner).
     """
     if not tools:
         return
@@ -1522,7 +1555,7 @@ def _run_phase_a_fan_out(tools: dict, combined_result: dict, settings: dict,
     print("-" * 40)
     with ThreadPoolExecutor(max_workers=1 if sequential else len(tools)) as pool:
         snapshot = _fan_out_snapshot(combined_result)
-        futures = {pool.submit(fn, snapshot, settings): key
+        futures = {pool.submit(_landing_scanner(fn) if key == _LANDS_AFTER_STOP else fn, snapshot, settings): key
                    for key, fn in tools.items()}
         for fut in as_completed(futures):
             key = futures[fut]
@@ -1530,7 +1563,7 @@ def _run_phase_a_fan_out(tools: dict, combined_result: dict, settings: dict,
                 _merge_isolated_result(combined_result, key, fut.result())
                 combined_result["metadata"]["modules_executed"].append(key)
                 save_recon_file(combined_result, output_file)
-                if core_plugin_stages.writes_graph(key):
+                if key != _LANDS_AFTER_STOP and core_plugin_stages.writes_graph(key):
                     _graph_update_bg(f"update_graph_from_{key}", combined_result, USER_ID, PROJECT_ID)
             except Exception as e:
                 print(f"[!][Pipeline] {key} failed: {e}")
@@ -1816,7 +1849,8 @@ def run_ip_recon(target_ips: list, settings: dict) -> dict:
 
         port_scan_workers = (1 if naabu_enabled else 0) + (1 if masscan_enabled else 0)
         max_workers = (1 if shodan_enabled else 0) + (port_scan_workers if "port_scan" in SCAN_MODULES else 0)
-        max_workers = max(max_workers, 1)
+        # Under an RoE ceiling naabu and masscan each hold the whole of it: one at a time.
+        max_workers = 1 if request_pacer.ceiling() else max(max_workers, 1)
         with ThreadPoolExecutor(max_workers=max_workers, thread_name_prefix="ip-g3") as g3_exec:
             g3_futures = {}
             g3_input = _fan_out_snapshot(combined_result)
@@ -2107,6 +2141,9 @@ def run_ip_recon(target_ips: list, settings: dict) -> dict:
         if settings.get('ROUTE_EXPOSURE_ENABLED', False):
             from recon.route_exposure import run_route_exposure_isolated
             ip_phase_a['route_exposure'] = run_route_exposure_isolated
+        if settings.get('INJECTION_POINT_SCAN_ENABLED', False):
+            from recon.injection_points.scanner import run_injection_point_scan_isolated
+            ip_phase_a['injection_point_scan'] = run_injection_point_scan_isolated
         ip_phase_a.update(core_plugin_stages.tools_for("active_scan", settings))
     elif settings.get('SUBDOMAIN_TAKEOVER_ENABLED', False):
         # Takeover reads the names and their CNAMEs, not live URLs: a host set
@@ -2512,7 +2549,8 @@ def run_domain_recon(target: str, bruteforce: bool = False,
 
         port_scan_workers = (1 if naabu_enabled else 0) + (1 if masscan_enabled else 0)
         max_workers = (1 if shodan_enabled else 0) + (port_scan_workers if "port_scan" in SCAN_MODULES else 0)
-        max_workers = max(max_workers, 1)
+        # Under an RoE ceiling naabu and masscan each hold the whole of it: one at a time.
+        max_workers = 1 if request_pacer.ceiling() else max(max_workers, 1)
         with ThreadPoolExecutor(max_workers=max_workers, thread_name_prefix="group3") as g3_exec:
             g3_futures = {}
             g3_input = _fan_out_snapshot(combined_result)
@@ -2881,6 +2919,9 @@ def run_domain_recon(target: str, bruteforce: bool = False,
         if _settings.get('ROUTE_EXPOSURE_ENABLED', False):
             from recon.route_exposure import run_route_exposure_isolated
             phase_a_tools['route_exposure'] = run_route_exposure_isolated
+        if _settings.get('INJECTION_POINT_SCAN_ENABLED', False):
+            from recon.injection_points.scanner import run_injection_point_scan_isolated
+            phase_a_tools['injection_point_scan'] = run_injection_point_scan_isolated
         phase_a_tools.update(core_plugin_stages.tools_for("active_scan", _settings))
     elif _settings.get('SUBDOMAIN_TAKEOVER_ENABLED', False):
         # Takeover reads the names and their CNAMEs, not live URLs: a group of
@@ -3316,6 +3357,7 @@ _PHASE_FINDING_SOURCES = {
     "origin_discovery": ("origin_discovery",),
     "serialized_scan": ("serialized_scan",),
     "route_exposure": ("route_exposure",),
+    "injection_point_scan": ("injection_point_scan",),
     "urlscan": ("urlscan_leak", "urlscan"),
     **PASSIVE_CVE_SOURCES,
 }
@@ -3382,8 +3424,8 @@ def _apply_node_filters():
     is whatever the pipeline returned. With no run timestamp (the clear never
     ran) there is no scope, and no sweep.
 
-    The agent's findings are re-attached after the rules, with the same graph
-    client. Here rather than in main()'s `finally`: a stopped run never reaches
+    The agent's findings, and the injection point findings this run only kept,
+    are re-attached after the rules, with the same graph client. Here rather than in main()'s `finally`: a stopped run never reaches
     that branch, and its stopper runs this same registered callable instead.
     """
     if not UPDATE_GRAPH_DB:
@@ -3400,10 +3442,22 @@ def _apply_node_filters():
         stats = {"error": str(e)[:500]}
     _record_node_filter_metadata(stats)
     try:
+        _relink_injection_findings(client)
         _reanchor_agent_vulnerabilities(client)
     finally:
         if client is not None:
             client.close()
+
+
+def _relink_injection_findings(client=None):
+    """Never raises. Without a run timestamp the clear never ran, so every link is there."""
+    if not _RUN_STARTED_AT:
+        return
+    try:
+        from recon.helpers.node_filter_sweep import run_injection_relink
+        run_injection_relink(USER_ID, PROJECT_ID, client_factory=client)
+    except Exception as e:  # noqa: BLE001 - housekeeping must not change the job's outcome
+        print(f"[!][InjectionPoints] kept findings not linked again ({type(e).__name__})")
 
 
 def _reanchor_agent_vulnerabilities(client=None):

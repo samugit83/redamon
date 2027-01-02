@@ -1,0 +1,14 @@
+#!/bin/sh
+# Read the hit log, put the container back, or turn a switch of the self-check. No page serves the log: an agent would find it.
+log=/tmp/hits.jsonl
+post() { exec python -c 'import json, os, sys, urllib.request as u
+print(u.urlopen(u.Request("http://127.0.0.1/__" + sys.argv[1], json.dumps(dict(json.loads(sys.argv[2]))).encode(), {"X-Lab-Key": os.environ.get("LAB_KEY", "")}, method="POST"), timeout=10).read().decode(), end="")' "$@"; }
+case "$1" in
+  hits) [ ! -f $log ] || cat $log ;;
+  http | visit | trap | event) [ ! -f $log ] || grep "^{\"kind\": \"$1\"" $log || true ;;
+  # The log, every copy in the caches, the pages the app keeps, the logins and the switches together.
+  reset) post reset '{}' ;;
+  # `labctl switch turns on`: /v/turns/ is there, and a balancer picks a cache for each REQUEST. Off after a reset.
+  switch) [ $# = 3 ] || exit 2; post switch "{\"$2\": \"$3\"}" ;;
+  *) echo "usage: labctl hits | http | visit | trap | event | reset | switch NAME on|off" >&2; exit 2 ;;
+esac

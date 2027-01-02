@@ -49,6 +49,7 @@ def _recording_client():
     ("_build_vuln_scan_data_from_graph", {}),
     ("_build_route_exposure_data_from_graph", {}),
     ("_build_graphql_data_from_graph", {"settings": {}}),
+    ("_build_injection_point_data_from_graph", {"settings": {}}),
 ])
 def test_b05_b07_every_endpoint_read_skips_quarantined(builder, kwargs):
     client, queries = _recording_client()

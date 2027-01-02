@@ -70,6 +70,7 @@ export const WORKFLOW_TOOLS: WorkflowToolDef[] = [
   { id: 'VhostSni',           label: 'VHost & SNI',        enabledField: 'vhostSniEnabled',             group: 6, badge: 'active' },
   { id: 'WebCachePoison',     label: 'Cache Poisoning',    enabledField: 'webCachePoisonEnabled',       group: 6, badge: 'active' },
   { id: 'RouteExposure',      label: 'Route Exposure',     enabledField: 'routeExposureEnabled',        group: 6, badge: 'active', isNew: true },
+  { id: 'InjectionPointScan', label: 'Injection Point Scan', enabledField: 'injectionPointScanEnabled', group: 6, badge: 'both', isNew: true },
 
   // Group 7 - CVE & MITRE
   { id: 'CveLookup', label: 'CVE Lookup', enabledField: 'cveLookupEnabled', group: 7 },

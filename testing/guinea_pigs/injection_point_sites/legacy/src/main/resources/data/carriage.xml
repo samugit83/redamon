@@ -1,0 +1,5 @@
+<carriage>
+  <zone code="Z1"><towns>Brackmoor, Stonely</towns><price>12.00</price></zone>
+  <zone code="Z2"><towns>Ashdale, Upper Marsh</towns><price>19.50</price></zone>
+  <zone code="Z3"><towns>Ternmouth, Long Wexcombe</towns><price>27.00</price></zone>
+</carriage>

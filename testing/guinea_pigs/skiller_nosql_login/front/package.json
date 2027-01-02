@@ -1,0 +1,11 @@
+{
+  "name": "skiller-nosql-front",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Deliberately vulnerable lab application. Never deploy it.",
+  "dependencies": {
+    "express": "4.21.2",
+    "mongodb": "6.12.0",
+    "qs": "6.13.0"
+  }
+}

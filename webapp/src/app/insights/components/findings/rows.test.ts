@@ -8,7 +8,7 @@
 import { describe, test, expect } from 'vitest'
 import type { TriageFinding } from '@/lib/triage/layers'
 import {
-  actNow, dispositionLine, filterRows, fixGroups, highSignalTargets, knowsLeads, reportableRows, toWorkRow, withPersonRows,
+  actNow, dispositionLine, filterRows, fixGroups, highSignalTargets, knowsLeads, reportableRows, toWorkRow, withRowsPastCap,
   worklistRows,
 } from './rows'
 
@@ -123,20 +123,46 @@ describe('the line under a disposition', () => {
   })
 })
 
+describe("the agent's proof on a finding no run has scored", () => {
+  const untriaged = { section: 1, triage_run_id: '', triage_tier_rule: '', triage_tier: '' }
+  const own = toWorkRow(f('own', { ...untriaged, source: 'agent', agent_proof: true }))
+  const lead = toWorkRow(f('lead', { ...untriaged, source: 'injection_point_scan', agent_proof: true }))
+  const waiting = toWorkRow(f('waiting', { ...untriaged, source: 'injection_point_scan', agent_proof: false }))
+
+  test('is reportable with no tier or score, and says who proved it', () => {
+    for (const r of [own, lead]) {
+      expect([r.disposition, r.blocker, r.tier, r.score]).toEqual(['reportable', null, null, null])
+      expect(dispositionLine(r)).toBe('Proven by the RedAmon agent')
+    }
+    expect(dispositionLine(own, 'RedAmon agent')).toBe('Demonstrated by the RedAmon agent')
+    expect(waiting.disposition).toBe('candidate')
+  })
+
+  test('is listed first and makes its host a target', () => {
+    expect(reportableRows([waiting, own, lead]).map(r => r.f.id)).toEqual(['own', 'lead'])
+    expect(actNow([waiting, own, lead]).map(r => r.f.id)).toEqual(['own', 'lead'])
+  })
+})
+
 describe('the board read past its cap', () => {
   test("appends each person-decided row the first read missed, after the first read's rows", () => {
     const first = [f('a'), f('b', { label: 'Secret' })]
     const person = [f('b', { label: 'Secret', name: 'second copy' }), f('b'), f('z', { section: 1, triage_run_id: '' })]
-    const merged = withPersonRows(first, person)
+    const merged = withRowsPastCap(first, person)
     expect(merged.map(x => `${x.label}:${x.id}`)).toEqual(['Vulnerability:a', 'Secret:b', 'Vulnerability:b', 'Vulnerability:z'])
     // A row in both reads is the first read's own copy.
     expect(merged[1].name).toBe('b')
   })
 
+  test('several reads: a row in two of them is added once', () => {
+    const merged = withRowsPastCap([f('a')], [f('real'), f('both')], [f('both'), f('proven')])
+    expect(merged.map(x => x.id)).toEqual(['a', 'real', 'both', 'proven'])
+  })
+
   test('nothing to add leaves the first read as it was', () => {
     const first = [f('a')]
-    expect(withPersonRows(first, [])).toEqual(first)
-    expect(withPersonRows(first, [f('a')])).toEqual(first)
+    expect(withRowsPastCap(first, [])).toEqual(first)
+    expect(withRowsPastCap(first, [f('a')])).toEqual(first)
   })
 })
 

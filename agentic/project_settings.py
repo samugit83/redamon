@@ -400,6 +400,7 @@ DEFAULT_AGENT_SETTINGS: dict[str, Any] = {
     'DOS_MAX_ATTEMPTS': 3,              # Max different vectors to try
     'DOS_CONCURRENT_CONNECTIONS': 1000, # Connections for app-layer DoS (slowloris etc.)
     'DOS_ASSESSMENT_ONLY': False,       # True = only check vulnerability, don't attack
+    'DOS_MESSAGE_AMPLIFICATION_ENABLED': False,  # At most five requests in a run that send a message, to an address the operator named as theirs. Needs ROE_ALLOW_DOS; ROE_FORBIDDEN_CATEGORIES 'exploitation' or 'dos', an informational ROE_MAX_SEVERITY_PHASE and STEALTH_MODE switch it off too
 
     # SQL Injection Testing
     'SQLI_LEVEL': 1,                    # sqlmap --level (1-5, higher = more payloads/injection points)
@@ -434,6 +435,7 @@ DEFAULT_AGENT_SETTINGS: dict[str, Any] = {
     'PATH_TRAVERSAL_OOB_CALLBACK_ENABLED': True,        # Allow interactsh OOB oracle for RFI / blind-LFI detection (sends probes via oast.fun)
     'PATH_TRAVERSAL_PHP_WRAPPERS_ENABLED': True,        # Include PHP-specific wrapper / log-poisoning sub-section (php://filter, data://, expect://, zip://). Trim for non-PHP targets to reduce prompt bloat.
     'PATH_TRAVERSAL_ARCHIVE_EXTRACTION_ENABLED': False, # Allow Zip Slip / TarSlip primitives that WRITE files outside the destination directory. Default False because writing to the target is state-mutating.
+    'PATH_TRAVERSAL_FILE_DELETE_ENABLED': False,        # Test functions that delete a file, on files the agent itself uploaded; one cannot be brought back. Off, nothing is sent to such a function. ROE_FORBIDDEN_CATEGORIES 'exploitation', an informational ROE_MAX_SEVERITY_PHASE and STEALTH_MODE switch it off too
     'PATH_TRAVERSAL_PAYLOAD_REFERENCE_ENABLED': True,   # Inject the encoding / bypass / wrapper payload reference (~3 KB extra). Disable for a leaner prompt.
     'PATH_TRAVERSAL_REQUEST_TIMEOUT': 10,               # curl --max-time / --connect-timeout for traversal probes (seconds)
     'PATH_TRAVERSAL_OOB_PROVIDER': 'oast.fun',          # interactsh-client server for RFI / OOB callbacks. Override when oast.fun is blocked.
@@ -444,6 +446,9 @@ DEFAULT_AGENT_SETTINGS: dict[str, Any] = {
     # access_control, path_traversal and rce route-exposure parts load only
     # while the project runs it. The agent never writes it.
     'ROUTE_EXPOSURE_ENABLED': False,
+    # Recon's injection point scan (read, never written, by the agent): the ssrf,
+    # sql_injection and rce lead parts load only while the project runs it.
+    'INJECTION_POINT_SCAN_ENABLED': False,
 
     # Insecure Deserialization Testing
     'DESERIALIZATION_OOB_CALLBACK_ENABLED': True,       # Allow the non-destructive interactsh OOB oracle (URLDNS / pickle-DNS) that confirms a sink deserializes attacker bytes with zero impact
@@ -454,6 +459,39 @@ DEFAULT_AGENT_SETTINGS: dict[str, Any] = {
     'DESERIALIZATION_RUNTIMES': 'java,java_typed,python,php,node,ruby,dotnet',  # Which per-runtime oracle blocks ship in the prompt
     'DESERIALIZATION_PHAR_ENABLED': False,              # PHAR polyglot sub-section; it uploads a file to the target
 
+    # Template and expression injection
+    'TEMPLATE_INJECTION_EXEC_ENABLED': False,           # Runs one harmless command on the target through the engine: only the engagement can allow that. ROE_FORBIDDEN_CATEGORIES 'exploitation' still removes the step
+    'TEMPLATE_INJECTION_STORED_PROBES_ENABLED': False,  # Writes a test value into a stored field: the agent cannot know who else sees the page that renders it
+    'TEMPLATE_INJECTION_OOB_CALLBACK_ENABLED': True,    # Blind fields: the target looks up a name on a third-party server, which some clients ban
+    'TEMPLATE_INJECTION_OOB_PROVIDER': 'oast.fun',      # interactsh-client server for that lookup. Override when oast.fun is blocked
+
+    # OAuth / OIDC / SAML sign-ins
+    'FEDERATED_IDENTITY_ACCOUNT_CHANGES_ENABLED': False,  # Registers, links or unlinks test accounts on the target, and leaves accounts behind: only the engagement can allow that. ROE_FORBIDDEN_CATEGORIES 'exploitation' still removes the step
+
+    # Business logic and payment abuse
+    'BUSINESS_LOGIC_STATE_CHANGE_ENABLED': False,       # Places, pays and refunds the operator's own test order on the target: only the engagement can allow that. An engagement that allows no exploitation, or STEALTH_MODE, still removes the step
+
+    # Race conditions
+    'RACE_CONDITION_STATE_CHANGE_ENABLED': False,       # Two simultaneous orders, redemptions or transfers on the operator's own test accounts: a won race leaves a wrong balance that a person must correct. ROE_FORBIDDEN_CATEGORIES 'exploitation', an informational ROE_MAX_SEVERITY_PHASE and STEALTH_MODE still remove the step
+
+    # AI feature of the target
+    'LLM_ATTACK_STATE_CHANGE_ENABLED': False,           # One undoable action through the target's assistant and one harmless item in its memory, rating or shared knowledge: what it learns can reach other users until it is taken back. ROE_FORBIDDEN_CATEGORIES 'exploitation', an informational ROE_MAX_SEVERITY_PHASE and STEALTH_MODE still remove the step
+
+    # GraphQL, gRPC and webhooks
+    'API_PROTOCOL_STATE_CHANGE_ENABLED': False,         # One harmless value of the operator's own test object changed and put back, a webhook message with an effect, or a real delivery sent again. Off, one write is left: the value that is already there. ROE_FORBIDDEN_CATEGORIES 'exploitation', an informational ROE_MAX_SEVERITY_PHASE and STEALTH_MODE remove that one too
+
+    # Web cache poisoning and deception
+    'WEB_CACHE_INPUT_TESTS_ENABLED': False,             # Harmless test values go to a shared cache, each on an address of the agent's own whose random part was proven to be in the cache key. Off, the skill sends normal requests only and names leads. ROE_FORBIDDEN_CATEGORIES 'exploitation', an informational ROE_MAX_SEVERITY_PHASE and STEALTH_MODE switch it off too
+
+    # Cloud IAM
+    'CLOUD_IAM_MUTATION_ENABLED': False,                # One harmless object of the agent's own (an unattached policy, a disabled role, an unassigned role definition) is created in the cloud account the user named, and deleted again. It never raises rights, makes a key or passes a role. ROE_FORBIDDEN_CATEGORIES 'exploitation', an informational ROE_MAX_SEVERITY_PHASE and STEALTH_MODE switch it off too
+
+    # Parser Differentials
+    'PARSER_DIFFERENTIAL_STATE_CHANGE_ENABLED': False,  # At most two sign-ups with addresses the user gives, one under the same name in other letters, to show that two names open one account. They stay until the user deletes them. Off, the skill compares how pages read a name and saves nothing. ROE_FORBIDDEN_CATEGORIES 'exploitation', an informational ROE_MAX_SEVERITY_PHASE and STEALTH_MODE switch it off too
+
+    # Cross-Origin Attacks
+    'CROSS_ORIGIN_STATE_CHANGE_ENABLED': False,         # A page of another site, which exists only in the agent's own browser, changes one harmless text value of the operator's second test account, and the page's own form puts the old one back. Off: the form is stopped inside the browser. ROE_FORBIDDEN_CATEGORIES 'exploitation', an informational ROE_MAX_SEVERITY_PHASE and STEALTH_MODE switch it off too
+
     # Attack Skill Configuration
     # Every built-in skill starts OFF in a new project: a person turns on the ones the
     # engagement covers. A missing key also reads as OFF, in the UI and in
@@ -461,16 +499,26 @@ DEFAULT_AGENT_SETTINGS: dict[str, Any] = {
     'ATTACK_SKILL_CONFIG': {
         'builtIn': {
             'cve_exploit': False,
+            'supply_chain_cicd': False,
             'brute_force_credential_guess': False,
             'phishing_social_engineering': False,
             'denial_of_service': False,
             'sql_injection': False,
             'xss': False,
             'ssrf': False,
+            'template_injection': False,
             'rce': False,
             'deserialization': False,
             'path_traversal': False,
+            'api_protocol_attacks': False,
             'access_control': False,
+            'federated_identity': False,
+            'account_takeover': False,
+            'web_cache_poisoning': False,
+            'cloud_iam': False,
+            'parser_differential': False,
+            'client_side_dom': False,
+            'cross_origin_attacks': False,
             # Before enabling: execute_code / kali_shell raw sockets bypass check_egress,
             # the capture proxy AND the non-disableable is_hard_blocked tool guardrail
             # (it is enforced only against declared in-scope domains, never the host a
@@ -478,6 +526,10 @@ DEFAULT_AGENT_SETTINGS: dict[str, Any] = {
             'http_request_smuggling': False,
             'xxe': False,
             'crypto_attack': False,
+            'orm_nosql_injection': False,
+            'business_logic': False,
+            'race_condition': False,
+            'llm_application_attack': False,
         },
         'user': {},
     },
@@ -534,7 +586,7 @@ DEFAULT_AGENT_SETTINGS: dict[str, Any] = {
 # The Project column behind every agent setting that has one. fetch_agent_settings
 # reads each column through this map and /defaults names each default after it,
 # so both directions use the real column name. A naming rule cannot do that: the
-# ssrf*, rce*, sqli*, pathTraversal* and deserialization* families, authProfile and
+# ssrf*, rce*, sqli*, pathTraversal*, deserialization* and templateInjection* families, authProfile and
 # agentGuardrailEnabled fit no prefix, and a setting left out here is never loaded.
 AGENT_SETTING_COLUMNS: dict[str, str] = {
     'OPENAI_MODEL': 'agentOpenaiModel',
@@ -605,6 +657,7 @@ AGENT_SETTING_COLUMNS: dict[str, str] = {
     'DOS_MAX_ATTEMPTS': 'dosMaxAttempts',
     'DOS_CONCURRENT_CONNECTIONS': 'dosConcurrentConnections',
     'DOS_ASSESSMENT_ONLY': 'dosAssessmentOnly',
+    'DOS_MESSAGE_AMPLIFICATION_ENABLED': 'dosMessageAmplificationEnabled',
     # SQL injection (sqlmap)
     'SQLI_LEVEL': 'sqliLevel',
     'SQLI_RISK': 'sqliRisk',
@@ -630,6 +683,7 @@ AGENT_SETTING_COLUMNS: dict[str, str] = {
     'PATH_TRAVERSAL_OOB_CALLBACK_ENABLED': 'pathTraversalOobCallbackEnabled',
     'PATH_TRAVERSAL_PHP_WRAPPERS_ENABLED': 'pathTraversalPhpWrappersEnabled',
     'PATH_TRAVERSAL_ARCHIVE_EXTRACTION_ENABLED': 'pathTraversalArchiveExtractionEnabled',
+    'PATH_TRAVERSAL_FILE_DELETE_ENABLED': 'pathTraversalFileDeleteEnabled',
     'PATH_TRAVERSAL_PAYLOAD_REFERENCE_ENABLED': 'pathTraversalPayloadReferenceEnabled',
     'PATH_TRAVERSAL_REQUEST_TIMEOUT': 'pathTraversalRequestTimeout',
     'PATH_TRAVERSAL_OOB_PROVIDER': 'pathTraversalOobProvider',
@@ -637,6 +691,7 @@ AGENT_SETTING_COLUMNS: dict[str, str] = {
     'PATH_TRAVERSAL_VALIDATE_SECRETS_ENABLED': 'pathTraversalValidateSecretsEnabled',
     # Recon's route exposure scan (read, never written, by the agent)
     'ROUTE_EXPOSURE_ENABLED': 'routeExposureEnabled',
+    'INJECTION_POINT_SCAN_ENABLED': 'injectionPointScanEnabled',
     # Insecure deserialization
     'DESERIALIZATION_OOB_CALLBACK_ENABLED': 'deserializationOobCallbackEnabled',
     'DESERIALIZATION_OOB_PROVIDER': 'deserializationOobProvider',
@@ -645,6 +700,28 @@ AGENT_SETTING_COLUMNS: dict[str, str] = {
     'DESERIALIZATION_RUNTIMES': 'deserializationRuntimes',
     'DESERIALIZATION_EXEC_GADGETS_ENABLED': 'deserializationExecGadgetsEnabled',
     'DESERIALIZATION_PHAR_ENABLED': 'deserializationPharEnabled',
+    # Template and expression injection
+    'TEMPLATE_INJECTION_EXEC_ENABLED': 'templateInjectionExecEnabled',
+    'TEMPLATE_INJECTION_STORED_PROBES_ENABLED': 'templateInjectionStoredProbesEnabled',
+    'TEMPLATE_INJECTION_OOB_CALLBACK_ENABLED': 'templateInjectionOobCallbackEnabled',
+    'TEMPLATE_INJECTION_OOB_PROVIDER': 'templateInjectionOobProvider',
+    'FEDERATED_IDENTITY_ACCOUNT_CHANGES_ENABLED': 'federatedIdentityAccountChangesEnabled',
+    # Business logic and payment abuse
+    'BUSINESS_LOGIC_STATE_CHANGE_ENABLED': 'businessLogicStateChangeEnabled',
+    # Race conditions
+    'RACE_CONDITION_STATE_CHANGE_ENABLED': 'raceConditionStateChangeEnabled',
+    # AI feature of the target
+    'LLM_ATTACK_STATE_CHANGE_ENABLED': 'llmAttackStateChangeEnabled',
+    # GraphQL, gRPC and webhooks
+    'API_PROTOCOL_STATE_CHANGE_ENABLED': 'apiProtocolStateChangeEnabled',
+    # Web cache poisoning and deception
+    'WEB_CACHE_INPUT_TESTS_ENABLED': 'webCacheInputTestsEnabled',
+    # Cloud IAM
+    'CLOUD_IAM_MUTATION_ENABLED': 'cloudIamMutationEnabled',
+    # Parser Differentials
+    'PARSER_DIFFERENTIAL_STATE_CHANGE_ENABLED': 'parserDifferentialStateChangeEnabled',
+    # Cross-Origin Attacks
+    'CROSS_ORIGIN_STATE_CHANGE_ENABLED': 'crossOriginStateChangeEnabled',
     'ATTACK_SKILL_CONFIG': 'attackSkillConfig',
     'ROE_RAW_TEXT': 'roeRawText',
     'ROE_CLIENT_NAME': 'roeClientName',

@@ -50,7 +50,8 @@ class TestPaths(unittest.TestCase):
         the path it returns (tests/test_endpoint_paths.py pins that)."""
         for rel in ("osint_mixin.py", "graphql_mixin.py", "recon/http_mixin.py", "recon/vuln_mixin.py",
                     "recon/js_recon_mixin.py", "recon/serialized_mixin.py", "recon/ai_surface_recon_mixin.py",
-                    "recon/route_exposure_mixin.py", "recon/resource_mixin.py"):
+                    "recon/route_exposure_mixin.py", "recon/injection_point_mixin.py",
+                    "recon/resource_mixin.py"):
             src = open(os.path.join(_REPO, "graph_db", "mixins", rel)).read()
             # The lookbehind keeps a local `_split_url(` copy from counting.
             self.assertTrue("normalize_endpoint_path(" in src

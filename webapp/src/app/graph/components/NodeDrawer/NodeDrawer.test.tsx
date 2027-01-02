@@ -353,6 +353,37 @@ describe('NodeDrawer route exposure block', () => {
   })
 })
 
+describe('NodeDrawer injection point block', () => {
+  const lead: GraphNode = {
+    id: '7', type: 'Vulnerability', name: 'Possible SSRF in field "callback_url" (POST)',
+    properties: { source: 'injection_point_scan', injection_class: 'ssrf', needs_agent_confirmation: true,
+      injection_field: 'callback_url', injection_position: 'body', injection_proof: 'name_only' },
+  }
+
+  it('labels a lead and reads its CONFIRMS edge from the loaded graph', () => {
+    renderDrawer({ node: lead, graphData: { projectId: 'p', nodes: [lead], links: [] } })
+    const block = screen.getByTestId('injection-point-section')
+    expect(block).toHaveTextContent('callback_url (body)')
+    expect(block).toHaveTextContent('nothing was sent')
+    expect(block).toHaveTextContent('waiting for the agent')
+    cleanup()
+
+    const cf: GraphNode = { id: '9', type: 'ChainFinding', name: 'proof', properties: {} }
+    renderDrawer({ node: lead, graphData: { projectId: 'p', nodes: [lead, cf],
+      links: [{ source: '9', target: '7', type: 'CONFIRMS' }] } })
+    expect(screen.getByTestId('injection-point-section')).toHaveTextContent('Confirmed by the agent')
+  })
+
+  it('a Parameter shows its probable use, and a plain one has no block', () => {
+    const param: GraphNode = { id: '5', type: 'Parameter', name: 'q', properties: { injection_hints: ['query'] } }
+    renderDrawer({ node: param })
+    expect(screen.getByTestId('injection-point-section')).toHaveTextContent('part of a database query')
+    cleanup()
+    renderDrawer({ node: { ...param, properties: { position: 'query' } } })
+    expect(screen.queryByTestId('injection-point-section')).toBeNull()
+  })
+})
+
 describe('NodeDrawer hostnames on target IPs (04_ui_spec §5)', () => {
   const ipA: GraphNode = { id: 'ip1', type: 'IP', name: '203.0.113.10', properties: { address: '203.0.113.10' } }
   const ipB: GraphNode = { id: 'ip2', type: 'IP', name: '203.0.113.11', properties: { address: '203.0.113.11' } }

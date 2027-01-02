@@ -103,7 +103,7 @@ export function HakrawlerSection({ data, updateField, onRun }: HakrawlerSectionP
                     min={1}
                     max={20}
                   />
-                  <span className={styles.fieldHint}>Concurrent crawl threads</span>
+                  <span className={styles.fieldHint}>Concurrent crawl threads. Under an RoE rate ceiling Hakrawler does not run: it has no rate setting</span>
                 </div>
                 <div className={styles.fieldGroup}>
                   <label className={styles.fieldLabel}>Timeout (seconds)</label>

@@ -249,6 +249,7 @@ describe('computePresetApplication is the form\'s preset load', () => {
     expect(app.keptAsIs).toEqual([
       'agentOpenaiModel', 'aiPipelineModel',
       'ffufAiUseJev', 'ffufJevBasePaths', 'hakrawlerJevSeedOrder', 'httpxJevPageType',
+      'injectionPointScanJevErrors', 'injectionPointScanJevRank', 'injectionPointScanJevSsrf',
       'nucleiTagsAiUseJev', 'resourceEnumJevToolHealth', 'routeExposureJevAssess', 'routeExposureJevRank',
       'routeExposureJevWallCheck', 'serializedScanJevRank', 'takeoverAiUseJev', 'wafAiUseJev',
     ])

@@ -104,6 +104,7 @@ describe('preflight_scope_check: the effective engine of each AI hook', () => {
       'ffuf_extensions', 'nuclei_tags', 'waf_classification', 'takeover_disambiguation',
       'ffuf_base_paths', 'page_type', 'tool_health', 'crawl_seed_order', 'serialized_assess',
       'route_privacy_rank', 'route_exposure_wall', 'route_exposure_assess',
+      'injection_field_rank', 'injection_error_read', 'injection_ssrf_rank',
     ])
     expect(byHook(r).ffuf_extensions).toEqual(
       { hook: 'ffuf_extensions', kind: 'engine', engine: 'llm', effective: 'llm' })
@@ -114,7 +115,8 @@ describe('preflight_scope_check: the effective engine of each AI hook', () => {
     h.findProject.mockResolvedValue(projectRow({ aiInPipeline: true }))
     const r = await preflightScopeCheck(ctx(), 'p1')
     for (const hook of ['ffuf_base_paths', 'page_type', 'tool_health', 'crawl_seed_order',
-      'serialized_assess', 'route_privacy_rank', 'route_exposure_wall', 'route_exposure_assess']) {
+      'serialized_assess', 'route_privacy_rank', 'route_exposure_wall', 'route_exposure_assess',
+      'injection_field_rank', 'injection_error_read', 'injection_ssrf_rank']) {
       expect(byHook(r)[hook]).toEqual({ hook, kind: 'enable', engine: 'off', effective: 'off' })
     }
   })
@@ -141,6 +143,25 @@ describe('preflight_scope_check: the effective engine of each AI hook', () => {
     expect(byHook(await preflightScopeCheck(ctx(), 'p1')).serialized_assess)
       .toEqual({ hook: 'serialized_assess', kind: 'enable', engine: 'jev',
                  effective: 'off (serializedScanEnabled is false)' })
+  })
+
+  test('two of the injection point hooks need a test switch as well as their scan', async () => {
+    h.jevProvider.mockResolvedValue({ id: 'jev-1' })
+    const effective = async (over: Record<string, unknown>) => {
+      h.findProject.mockResolvedValue(projectRow({
+        aiInPipeline: true, injectionPointScanJevRank: true, injectionPointScanJevErrors: true,
+        injectionPointScanJevSsrf: true, injectionPointScanEnabled: true,
+        injectionPointScanProbeUrlFields: false, injectionPointScanProbeBodyFields: false, ...SELECTED, ...over }))
+      const r = byHook(await preflightScopeCheck(ctx(), 'p1'))
+      return [r.injection_field_rank, r.injection_error_read, r.injection_ssrf_rank].map(x => x.effective)
+    }
+    const NO_TEST = 'off (injectionPointScanProbeUrlFields and injectionPointScanProbeBodyFields are false)'
+    const NO_SCAN = 'off (injectionPointScanEnabled is false)'
+    expect(await effective({})).toEqual([NO_TEST, NO_TEST, 'jev'])
+    expect(await effective({ injectionPointScanProbeUrlFields: true })).toEqual(['jev', 'jev', 'jev'])
+    expect(await effective({ injectionPointScanProbeBodyFields: true })).toEqual(['jev', 'jev', 'jev'])
+    expect(await effective({ injectionPointScanEnabled: false, injectionPointScanProbeUrlFields: true }))
+      .toEqual([NO_SCAN, NO_SCAN, NO_SCAN])
   })
 
   test('a Jev-only hook switched on runs on Jev with a selection, or its fallback without one', async () => {
@@ -725,6 +746,30 @@ describe('preflight_scope_check reports RESOLVED values', () => {
     h.findProject.mockResolvedValue(projectRow({ ffufWordlist: '/etc/shadow' }))
     const r = await preflightScopeCheck(ctx(), 'p1')
     expect(r.rewrittenAtScanStart.some(x => x.field === 'ffufWordlist')).toBe(true)
+  })
+
+  test('what stealth mode forces is reported, and nothing it would leave alone', async () => {
+    const loud = { injectionPointScanEnabled: true, injectionPointScanProbeUrlFields: true, injectionPointScanProbeBodyFields: false,
+      crtshMaxResults: 5000, subfinderMaxResults: 50 }
+    h.findProject.mockResolvedValue(projectRow({ ...loud, stealthMode: true }))
+    const on = (await preflightScopeCheck(ctx(), 'p1')).rewrittenAtScanStart
+    expect(on).toEqual(expect.arrayContaining([
+      { field: 'injectionPointScanProbeUrlFields', written: true, willRun: false, why: 'forced by stealth mode' },
+      { field: 'crtshMaxResults', written: 5000, willRun: 100, why: 'forced by stealth mode' },
+    ]))
+    const names = on.map(x => x.field)
+    expect(names).not.toContain('injectionPointScanEnabled')
+    expect(names).not.toContain('injectionPointScanProbeBodyFields')
+    expect(names).not.toContain('subfinderMaxResults')
+    h.findProject.mockResolvedValue(projectRow({ ...loud, stealthMode: false }))
+    expect((await preflightScopeCheck(ctx(), 'p1')).rewrittenAtScanStart.map(x => x.why)).not.toContain('forced by stealth mode')
+  })
+
+  test('a rate stealth mode sets still comes down to the engagement ceiling', async () => {
+    h.findProject.mockResolvedValue(projectRow({ stealthMode: true, roeGlobalMaxRps: 1 }))
+    const r = await preflightScopeCheck(ctx(), 'p1')
+    const rates = new Set(r.resolvedRates.map(x => x.field))
+    for (const x of r.rewrittenAtScanStart.filter(o => rates.has(o.field))) expect(Number(x.willRun), x.field).toBeLessThanOrEqual(1)
   })
 
   test('a tool enabled in a phase that is not running is named as a silent no-op', async () => {

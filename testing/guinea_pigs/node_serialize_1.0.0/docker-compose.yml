@@ -5,8 +5,8 @@ services:
     build: .
     container_name: vulnerable-node-serialize
     ports:
-      - "8080:3000"
-      - "4444:4444"   # Bind shell port for exploitation testing
+      # Loopback only: anybody who reaches this port runs commands as root in the container.
+      - "127.0.0.1:${NODE_SERIALIZE_PORT:-8080}:3000"
     restart: unless-stopped
     # Run as root to allow RCE to access entire system
     # This is intentionally insecure for testing purposes

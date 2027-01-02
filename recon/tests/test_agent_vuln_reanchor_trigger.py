@@ -66,6 +66,10 @@ class _Client:
             raise self.raises
         return self.stats
 
+    def relink_injection_findings(self, user_id, project_id):
+        self.order.append('relink')
+        return 0
+
     def apply_node_filters(self, *args, **kwargs):
         self.order.append('sweep')
         return {'ok': True, 'mode': 'denylist', 'kinds': {}, 'totals': {}}
@@ -136,6 +140,19 @@ class TestRunAgentReanchor:
         assert client.reanchors
 
 
+class TestRunInjectionRelink:
+    def test_it_counts_and_never_raises(self):
+        lines, client = [], _Client([])
+        assert nfs.run_injection_relink('u1', 'p1', client_factory=client, log=lines.append) == 0
+        assert lines == [], 'a run with nothing kept says nothing'
+        client.relink_injection_findings = lambda *_a: 17
+        assert nfs.run_injection_relink('u1', 'p1', client_factory=client, log=lines.append) == 17
+        client.relink_injection_findings = mock.Mock(side_effect=OSError('no route'))
+        assert nfs.run_injection_relink('u1', 'p1', client_factory=client, log=lines.append) == 0
+        assert lines == ["[*][InjectionPoints] 17 kept finding(s) linked to this run's pages",
+                         '[!][InjectionPoints] kept findings not linked again (OSError)']
+
+
 class TestSharedClient:
     def test_one_build_for_both_calls_and_one_close(self):
         built = _Client([])
@@ -181,7 +198,7 @@ class TestFullRecon:
              mock.patch.object(nfs, '_default_client', client), \
              mock.patch.object(nfs, '_default_fetch', return_value=ARMED):
             recon_main._apply_node_filters()
-        assert order == ['sweep', 'reanchor']
+        assert order == ['sweep', 'relink', 'reanchor']
         assert client.reanchors == [('u1', 'p1', {'roots': None})], 'every agent finding of the project'
         assert (client.built, client.closed) == (1, 1), 'one client for both, closed once'
 
@@ -193,7 +210,7 @@ class TestFullRecon:
              mock.patch.object(nfs, '_default_client', _Client(order)), \
              mock.patch.object(nfs, '_default_fetch', return_value=ARMED):
             recon_main._apply_node_filters()
-        assert order == ['sweep', 'metadata', 'reanchor']
+        assert order == ['sweep', 'metadata', 'relink', 'reanchor']
 
     def test_main_s_finally_re_anchors_through_the_sweep(self, recon_main):
         order = []
@@ -202,7 +219,7 @@ class TestFullRecon:
              mock.patch.object(nfs, '_default_client', _Client(order)), \
              mock.patch.object(nfs, '_default_fetch', return_value=ARMED):
             assert recon_main.main() == 0
-        assert order == ['sweep', 'reanchor']
+        assert order == ['sweep', 'relink', 'reanchor']
 
     def test_rules_that_are_not_armed_still_re_anchor_on_one_client(self, recon_main):
         order = []
@@ -211,7 +228,7 @@ class TestFullRecon:
              mock.patch.object(nfs, '_default_client', client), \
              mock.patch.object(nfs, '_default_fetch', return_value={'applyToScans': False}):
             recon_main._apply_node_filters()
-        assert order == ['reanchor']
+        assert order == ['relink', 'reanchor']
         assert (client.built, client.closed) == (1, 1)
 
     def test_a_stopped_run_re_anchors_from_the_stopper_once(self, recon_main):
@@ -227,7 +244,7 @@ class TestFullRecon:
             assert order == [], "main()'s finally leaves the sweep to the stopper"
             assert shutdown.sweep_once() is True      # what _stop_when_asked runs
             assert shutdown.sweep_once() is False
-        assert order == ['sweep', 'reanchor'], 'the rules first, inside the grace window'
+        assert order == ['sweep', 'relink', 'reanchor'], 'the rules first, inside the grace window'
 
     def test_no_clear_means_nothing_to_re_anchor_and_no_client(self, recon_main):
         order = []
@@ -254,7 +271,7 @@ class TestFullRecon:
              mock.patch.object(nfs, '_default_client', _Client(order, raises=RuntimeError('neo4j down'))), \
              mock.patch.object(nfs, '_default_fetch', return_value=ARMED):
             assert recon_main.main() == 0
-        assert order == ['sweep', 'reanchor']
+        assert order == ['sweep', 'relink', 'reanchor']
         assert '[!][AGENT-VULN] re-anchor failed: RuntimeError: neo4j down' in capsys.readouterr().out
 
     def test_a_failed_sweep_still_re_anchors(self, recon_main, monkeypatch, capsys):
@@ -263,7 +280,7 @@ class TestFullRecon:
         with mock.patch.object(recon_main, '_RUN_STARTED_AT', 'ts'), \
              mock.patch.object(nfs, '_default_client', _Client(order)):
             recon_main._apply_node_filters()
-        assert order == ['reanchor']
+        assert order == ['relink', 'reanchor']
         assert '[!][NODE-FILTER] sweep failed: rules broke' in capsys.readouterr().out
 
     def test_a_broken_re_anchor_import_does_not_stop_the_sweep(self, recon_main, monkeypatch, capsys):

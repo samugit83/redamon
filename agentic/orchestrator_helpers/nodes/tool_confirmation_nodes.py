@@ -10,6 +10,7 @@ from state import (
     utc_now,
 )
 from orchestrator_helpers.config import get_identifiers
+from orchestrator_helpers.run_notes import RUN_NOTE
 
 logger = logging.getLogger(__name__)
 
@@ -135,7 +136,8 @@ async def process_tool_confirmation_node(state: AgentState, config) -> dict:
             "messages": [
                 HumanMessage(
                     content=f"I rejected the execution of: {tool_names}. "
-                    f"Please choose a different approach or ask me what I'd prefer."
+                    f"Please choose a different approach or ask me what I'd prefer.",
+                    additional_kwargs=RUN_NOTE,
                 ),
             ],
         }

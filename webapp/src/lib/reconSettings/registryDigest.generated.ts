@@ -3,4 +3,4 @@
 //
 // SHA-256 of the built registry.json. The RoE parse route refuses an agent
 // whose prompt was generated from any other registry.
-export const REGISTRY_DIGEST = '2c70f413b79eb052a807f95c40b3df703f809b80e430aab191d994f39f90cb95'
+export const REGISTRY_DIGEST = '775d4c52bb0e4a7deaf7cbd8815d69c105e9d8031962e3a6ca9fa7971beaedd4'

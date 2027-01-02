@@ -24,8 +24,8 @@ vi.mock('@/app/api/graph/neo4j', () => ({
 
 import { GET } from './route'
 
-const ENDPOINT_TOOLS = ['Nuclei', 'RouteExposure', 'Arjun', 'ZapAjaxSpider', 'JsRecon', 'GraphqlScan',
-  'SerializedScan', 'SupplyChainRecon', 'WebCachePoison']
+const ENDPOINT_TOOLS = ['Nuclei', 'RouteExposure', 'InjectionPointScan', 'Arjun', 'ZapAjaxSpider', 'JsRecon',
+  'GraphqlScan', 'SerializedScan', 'SupplyChainRecon', 'WebCachePoison']
 
 beforeEach(() => {
   vi.clearAllMocks()

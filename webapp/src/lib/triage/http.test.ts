@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { NextResponse } from 'next/server'
 import { parseBoardFilters } from './http'
-import { DECIDED_BY, FOUND_BY, REVIEW_CURRENT, REVIEWED_VIA } from './actions'
+import { DECIDED_BY, FOUND_BY, PROOF, REVIEW_CURRENT, REVIEWED_VIA } from './actions'
 
 const parse = (query: string) => parseBoardFilters(new URLSearchParams(query))
 
@@ -34,6 +34,13 @@ describe('parseBoardFilters', () => {
     expect(parse('')).toEqual({})
   })
 
+  test('Proof takes the agent only', async () => {
+    expect(parse('proof=agent')).toEqual({ proof: 'agent' })
+    const res = parse('proof=scanners') as NextResponse
+    expect(res.status).toBe(400)
+    expect(await res.json()).toEqual({ error: 'proof must be one of agent' })
+  })
+
   test('it combines with the other filters', () => {
     expect(parse('decidedBy=person&reviewedVia=mcp&reviewCurrent=stale&foundBy=agent')).toEqual({
       decidedBy: 'person', reviewedVia: 'mcp', reviewCurrent: 'stale', foundBy: 'agent',
@@ -53,6 +60,7 @@ describe('parseBoardFilters', () => {
       [REVIEWED_VIA, 'reviewed_via', 'VALID_REVIEWED_VIA'],
       [REVIEW_CURRENT, 'review_current', 'VALID_REVIEW_STATE'],
       [FOUND_BY, 'found_by', 'VALID_FOUND_BY'],
+      [PROOF, 'proof', 'VALID_PROOF'],
     ] as const) {
       expect(routeList(route), route).toEqual([...ts])
       expect(mixinList(valid), valid).toEqual([...ts])

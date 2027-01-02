@@ -1,0 +1,4 @@
+FROM node:22-slim
+WORKDIR /node
+RUN npm init -y >/dev/null && npm install --silent --no-audit --no-fund pg mysql2 mssql \
+    ejs nunjucks handlebars mustache pug dot eta underscore lodash hogan.js liquidjs art-template twig velocityjs

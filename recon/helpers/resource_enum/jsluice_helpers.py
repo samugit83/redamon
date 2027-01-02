@@ -14,12 +14,14 @@ import urllib.request
 import uuid
 from pathlib import Path
 from typing import Dict, List, Optional, Set, Tuple
-from urllib.parse import urlparse, urljoin
+from urllib.parse import unquote_plus, urljoin, urlparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
-from recon.helpers import tool_log
+from recon.helpers import request_pacer, tool_log
 from recon.helpers.docker_helpers import run_tool_container
 from recon.helpers.js_recon.urls import accept_js_response, is_js_url
+from .katana_helpers import PacedRequests
+from .script_calls import MAX_FILES, MAX_SCRIPT
 
 
 # Scan-target health (recon/helpers/circuit_breaker.py HostHealth). jsluice's
@@ -258,7 +260,9 @@ def verify_jsluice_urls(
         ]
 
         try:
-            proc = run_tool_container(cmd, tool="jsluice-verify", timeout=300)
+            proc = run_tool_container(
+                request_pacer.paced_httpx(cmd), tool="jsluice-verify",
+                timeout=request_pacer.paced_budget(300, len(candidates)))
         except Exception as e:
             print(f"[!][jsluice] URL verification error: {e}; dropping unverified jsluice URLs")
             stats["jsluice_skipped_unverified"] = len(candidates)
@@ -359,7 +363,8 @@ def run_jsluice_analysis(
     extract_secrets: bool,
     concurrency: int,
     parallelism: int = 3,
-    allowed_hosts: set = None
+    allowed_hosts: set = None,
+    texts: Optional[Dict[str, str]] = None,
 ) -> Dict:
     """
     Analyze JavaScript files with jsluice to extract URLs, endpoints, and secrets.
@@ -375,6 +380,7 @@ def run_jsluice_analysis(
         extract_secrets: Whether to run jsluice secrets mode
         concurrency: Number of files to process concurrently
         allowed_hosts: Set of hostnames for scope filtering
+        texts: takes {address: text} of the files read (merge_script_calls)
 
     Returns:
         Dict with urls, secrets, and external_domains
@@ -418,6 +424,10 @@ def run_jsluice_analysis(
             return result
 
         print(f"[+][jsluice] Downloaded {len(downloaded)} JS files")
+        if texts is not None:
+            for url, filepath in sorted(downloaded.items())[:MAX_FILES]:
+                with open(filepath, encoding='utf-8', errors='replace') as f:
+                    texts[url] = f.read(MAX_SCRIPT)
 
         files_by_base = {}
         filepath_to_source_url = {filepath: url for url, filepath in downloaded.items()}
@@ -543,7 +553,8 @@ def merge_jsluice_into_by_base_url(
             if parsed.query:
                 for param_pair in parsed.query.split('&'):
                     if '=' in param_pair:
-                        pname, pval = param_pair.split('=', 1)
+                        # Decoded, as the crawlers store theirs.
+                        pname, pval = (unquote_plus(part) for part in param_pair.split('=', 1))
                         if pname:
                             sample_vals = [pval] if pval else []
                             query_param_list.append({
@@ -623,8 +634,7 @@ def _download_js_files(
     ssl_context.verify_mode = ssl.CERT_NONE
 
     opener = urllib.request.build_opener(
-        urllib.request.HTTPSHandler(context=ssl_context)
-    )
+        urllib.request.HTTPSHandler(context=ssl_context), PacedRequests())
 
     def _fetch_one(item):
         i, url = item

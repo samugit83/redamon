@@ -314,7 +314,8 @@ const STALE_NOTE =
 /** The Priority Board half, worded as the client report words it. */
 const BOARD_NOTE =
   'Every finding count also leaves out what a person judged a false positive on the Priority ' +
-  'Board, a RedAmon agent finding a person marked the same as a scanner finding ("Same as": the ' +
+  'Board, a finding of the RedAmon agent or the Injection Point Scan that a person marked the same ' +
+  'as a scanner finding ("Same as": the ' +
   'scanner finding is the one counted), and what the board resolved (fixed, gone, inactive), ' +
   'exactly as the client report does; for vulnerabilities those are counted separately in ' +
   'judgedFalsePositiveVulnerabilities, judgedDuplicateVulnerabilities and resolvedVulnerabilities. ' +

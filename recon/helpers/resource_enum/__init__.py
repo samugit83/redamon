@@ -9,6 +9,7 @@ This package contains helper functions for resource enumeration:
 - gau_helpers: GAU passive URL discovery from web archives
 - kiterunner_helpers: Kiterunner API endpoint bruteforcing
 - openapi_helpers: OpenAPI declarations merged into by_base_url
+- script_calls: the requests a page's own scripts write out, merged into by_base_url
 - katana_helpers: Katana active web crawling
 - endpoint_helpers: Endpoint organization and structuring
 """
@@ -49,6 +50,7 @@ from .kiterunner_helpers import (
 
 # OpenAPI helpers
 from .openapi_helpers import build_openapi_inventory, merge_openapi_into_by_base_url
+from .script_calls import merge_script_calls
 
 # Katana helpers
 from .katana_helpers import (

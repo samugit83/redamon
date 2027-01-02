@@ -1,0 +1,4 @@
+{% extends "layout.html" %}{% set title = "Contact" %}
+{% block body %}<h1>Contact</h1><p>Write to us or ring the Northgate counter during opening hours.</p>
+<form method="post" action="/contact"><label>Your name <input name="name"></label><label>Email <input name="email" type="email"></label>
+<label>Message <textarea name="message" rows="5"></textarea></label><button>Send</button></form>{% endblock %}

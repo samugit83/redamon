@@ -737,7 +737,7 @@ def detect_kiterunner_methods(
                 cmd.extend(["-proxy", _cap_url, "-H", f"X-Redamon-Ctx: {_cap_token}"])
 
             try:
-                if run_tool_container(cmd, tool=_METHOD_PROBE_TOOL,
+                if run_tool_container(request_pacer.paced_httpx(cmd), tool=_METHOD_PROBE_TOOL,
                                       timeout=_METHOD_PROBE_TIMEOUT_S).timed_out:
                     _note_method_probe_cut("OPTIONS")
 
@@ -814,7 +814,7 @@ def detect_kiterunner_methods(
                     cmd.extend(["-proxy", _cap_url, "-H", f"X-Redamon-Ctx: {_cap_token}"])
 
                 try:
-                    if run_tool_container(cmd, tool=_METHOD_PROBE_TOOL,
+                    if run_tool_container(request_pacer.paced_httpx(cmd), tool=_METHOD_PROBE_TOOL,
                                           timeout=_METHOD_PROBE_TIMEOUT_S).timed_out:
                         _note_method_probe_cut(method)
 

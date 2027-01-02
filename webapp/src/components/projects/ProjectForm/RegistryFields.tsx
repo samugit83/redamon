@@ -27,6 +27,8 @@ interface RegistryFieldsProps {
   title?: string
   /** Optional prose under the heading. */
   description?: string
+  /** Names for the fields whose column name reads badly as a label. */
+  labels?: Readonly<Record<string, string>>
   /** Render everything read-only, for an admin acting as another user. */
   readOnly?: boolean
 }
@@ -51,7 +53,7 @@ interface RegistryFieldsProps {
  * replacement for the sections that explain what a setting does.
  */
 export function RegistryFields({
-  keys, data, updateField, title, description, readOnly: readOnlyProp = false,
+  keys, data, updateField, title, description, labels, readOnly: readOnlyProp = false,
 }: RegistryFieldsProps) {
   const readOnly = useContext(RegistryFieldsReadOnly) || readOnlyProp
   const specs = keys
@@ -71,6 +73,7 @@ export function RegistryFields({
           <OneField
             key={key}
             name={key}
+            label={labels?.[key] ?? humanise(key, spec.tool)}
             spec={spec}
             data={data}
             updateField={updateField}
@@ -103,9 +106,10 @@ function hint(spec: RegistryField): string {
 }
 
 function OneField({
-  name, spec, data, updateField, readOnly,
+  name, label, spec, data, updateField, readOnly,
 }: {
   name: string
+  label: string
   spec: RegistryField
   data: FormData
   updateField: RegistryFieldsProps['updateField']
@@ -117,7 +121,6 @@ function OneField({
   // registry default on blur. Writing 0 at once refused the save on every field
   // whose minimum is above 0, and silently meant "disabled" where 0 means that.
   const [draft, setDraft] = useState<string | null>(null)
-  const label = humanise(name, spec.tool)
   const id = `registry-field-${name}`
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const set = (v: unknown) => updateField(name as any, v as any)

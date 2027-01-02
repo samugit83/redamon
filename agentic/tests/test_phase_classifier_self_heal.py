@@ -54,8 +54,11 @@ class PhaseClassifierSelfHealTests(unittest.IsolatedAsyncioTestCase):
 
     async def _classify(self, mock_llm):
         from orchestrator_helpers.phase import classify_attack_path
+        # Every skill ships off, and an answer that is off comes back unclassified.
         with patch(
             "orchestrator_helpers.phase.asyncio.sleep", new_callable=AsyncMock,
+        ), patch(
+            "prompts.classification.get_enabled_builtin_skills", return_value={"sql_injection"},
         ):
             return await classify_attack_path(mock_llm, "dump the users table via SQLi")
 

@@ -194,6 +194,8 @@
       "presets": ["ai-surface-recon"] },
     { "field": "takeoverCertValidationEnabled", "reason": "drift-map #11: decision pending",
       "presets": ["api-security", "bug-bounty-deep", "bug-bounty-quick", "cloud-exposure", "compliance-audit", "cve-hunter", "directory-discovery", "dns-email-security", "full-passive-scan", "graphql-recon", "infrastructure-mapper", "internal-network", "large-network", "osint-investigator", "parameter-injection", "red-team-operator", "secret-hunter", "secret-miner", "stealth-recon", "supply-chain-audit", "web-app-pentester", "web-cache-poisoning"] },
+    { "field": "templateInjectionOobCallbackEnabled", "reason": "drift-map #11: decision pending",
+      "presets": ["ai-surface-recon", "api-security", "bug-bounty-deep", "bug-bounty-quick", "cloud-exposure", "compliance-audit", "cve-hunter", "directory-discovery", "dns-email-security", "full-active-scan", "full-maximum-scan", "full-passive-scan", "graphql-recon", "infrastructure-mapper", "internal-network", "large-network", "osint-investigator", "parameter-injection", "red-team-operator", "secret-hunter", "secret-miner", "stealth-recon", "subdomain-takeover", "supply-chain-audit", "web-app-pentester", "web-cache-poisoning"] },
     { "field": "tlsxEnabled", "reason": "description: \"Every active tool maxed out\"",
       "presets": ["full-active-scan"] },
     { "field": "tlsxEnabled", "reason": "description: \"Every tool enabled with every parameter pushed to the limit.\"",
